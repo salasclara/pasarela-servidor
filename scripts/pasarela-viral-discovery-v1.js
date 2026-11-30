@@ -24,7 +24,10 @@ function historicalTheme(title){
  return g?{theme:g[0],sample:g[2],medianViews:g[3],advisoryOnly:true,bonus:g[0]==='runway'?15:g[0]==='pageant'?3:0}:null;
 }
 function selectOpportunities(ranked){
- return ranked.filter(n=>n.trendMatches.length>0).slice(0,3).map(n=>({title:n.title,source:n.source,url:n.url,priority:n.priority,evidenceStatus:n.evidenceStatus,status:'needs_editorial_and_image_rights_review',published:false}));
+ const eligible=ranked.filter(n=>n.trendMatches.length||n.thematicMatches?.length||(n.historicalPrior?.theme==='runway'&&n.priority>=60)||(n.historicalPrior?.theme==='pageant'&&n.priority>=65));
+ const tier=n=>n.trendMatches.length?2:n.thematicMatches?.length?1:0;
+ const used=new Set();
+ return eligible.sort((a,b)=>tier(b)-tier(a)||b.priority-a.priority).filter(n=>{if(used.has(n.url))return false;used.add(n.url);return true;}).slice(0,3).map(n=>({title:n.title,source:n.source,url:n.url,priority:n.priority,evidenceStatus:n.evidenceStatus,selectionType:tier(n)===2?'TREND_MATCH':tier(n)===1?'THEMATIC_TREND_MATCH':'HISTORICAL_EXPERIMENT',viralConfirmed:false,status:'needs_editorial_and_image_rights_review',published:false}));
 }
 function scoreCandidates(news,trends,posts,now=Date.now()){
  // Require an explicit fashion or beauty angle in the headline, not incidental RSS body keywords.
@@ -35,9 +38,10 @@ function scoreCandidates(news,trends,posts,now=Date.now()){
  const title=' '+norm(n.title)+' ';
  const historicalPrior=historicalTheme(n.title);
  const matches=trends.filter(t=>{const q=norm(t.term);return q.length>=5&&title.includes(' '+q+' ');});
+ const thematicMatches=historicalPrior?trends.filter(t=>historicalTheme(t.term)?.theme===historicalPrior.theme):[];
  const observed=posts.filter(p=>{const words=norm(p.message).split(' ').filter(w=>w.length>=6);return [...new Set(words)].filter(w=>title.includes(' '+w+' ')).length>=2;});
  const interactions=observed.map(p=>p.interactions).filter(Number.isFinite);
- return {...n,trendMatches:matches,historicalMatches:observed.length,historicalInteractions:interactions.length?Math.max(...interactions):null,historicalPrior,priority:n.score+(historicalPrior?.bonus||0)+Math.min(30,matches.length*15)+Math.min(25,interactions.length?Math.log10(1+Math.max(...interactions))*8:0),evidenceStatus:matches.length?'search_trend_match':interactions.length?'historical_engagement_match':'editorial_only',viralConfirmed:false};
+ return {...n,trendMatches:matches,thematicMatches,historicalMatches:observed.length,historicalInteractions:interactions.length?Math.max(...interactions):null,historicalPrior,priority:n.score+(historicalPrior?.bonus||0)+Math.min(30,matches.length*15)+Math.min(10,thematicMatches.length*5)+Math.min(25,interactions.length?Math.log10(1+Math.max(...interactions))*8:0),evidenceStatus:matches.length?'search_trend_match':thematicMatches.length?'thematic_trend_match':interactions.length?'historical_engagement_match':'editorial_only',viralConfirmed:false};
  }).sort((a,b)=>b.priority-a.priority);
 }
 async function main(){
@@ -82,7 +86,7 @@ async function main(){
  }else sources.push({name:'Own Facebook posts',status:'not_configured'});
  const ranked=scoreCandidates(news,trends,posts);
  const opportunities=selectOpportunities(ranked);
- console.log(JSON.stringify({mode:'READ_ONLY',published:false,sources,trendCount:trends.length,newsCount:news.length,rankedCount:ranked.length,opportunityCount:opportunities.length,decision:opportunities.length?'REVIEW_OPPORTUNITIES':'NO_CURRENT_TREND_MATCH',opportunities,candidates:ranked.slice(0,8).map(({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed})=>({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed}))},null,2));
+ console.log(JSON.stringify({mode:'READ_ONLY',published:false,sources,trendCount:trends.length,newsCount:news.length,rankedCount:ranked.length,opportunityCount:opportunities.length,decision:opportunities.length?'REVIEW_OPPORTUNITIES':'NO_QUALIFIED_OPPORTUNITY',opportunities,candidates:ranked.slice(0,8).map(({title,source,url,priority,trendMatches,thematicMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed})=>({title,source,url,priority,trendMatches,thematicMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed}))},null,2));
 }
 if(require.main===module)main().catch(()=>{console.log('RADAR_READ_FAILED');process.exitCode=1;});
 module.exports={scoreCandidates,selectOpportunities};
