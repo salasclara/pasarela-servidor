@@ -1,0 +1,38 @@
+'use strict';
+// Explicit single-package release; never invoked by discovery or a restart alone.
+// A reserved/uncertain package is never retried automatically.
+const PAGE='160291140702239';
+async function publishOne({pool,key,format,token,pageId,enabled,fetcher=fetch}){
+ if(enabled!==true||String(pageId)!==PAGE||!token||! /^[a-f0-9]{64}$/.test(key||'')||!['feed_photo','feed_text'].includes(format))throw Error('RELEASE_NOT_AUTHORIZED');
+ async function request(path,options={}){
+ const response=await fetcher('https://graph.facebook.com/v26.0/'+path,{...options,headers:{Authorization:'Bearer '+token,...options.headers},redirect:'error',signal:AbortSignal.timeout(25000)});
+ const data=await response.json();
+ if(!response.ok||data.error)throw Error('FACEBOOK_API_FAILURE');
+ return data;
+ }
+ const who=await request('me?fields=id');if(String(who.id)!==PAGE)throw Error('PAGE_MISMATCH');
+ await pool.query('ALTER TABLE pasarela_viral_outbox_v1 ADD COLUMN IF NOT EXISTS story_external_id text');
+ const reserved=await pool.query("UPDATE pasarela_viral_outbox_v1 SET status='RESERVED' WHERE key=$1 AND status='PREVIEW' AND feed IS NOT NULL AND created_at >= now()-interval '24 hours' AND created_at <= now() RETURNING key,caption,feed,story",[key]);
+ const row=reserved.rows[0];if(!row)return {status:'NOT_RESERVED',published:false};
+ let feedId=null,storyId=null;
+ try{
+ if(format==='feed_photo'){
+ const form=new FormData();form.append('source',new Blob([row.feed],{type:'image/png'}),'pasarela-feed.png');form.append('message',row.caption);
+ const photo=await request(PAGE+'/photos',{method:'POST',body:form});feedId=photo.post_id||photo.id;
+ }else{
+ const post=await request(PAGE+'/feed',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({message:row.caption})});feedId=post.id;
+ }
+ if(!feedId)throw Error('FEED_RESULT_UNKNOWN');
+ await pool.query("UPDATE pasarela_viral_outbox_v1 SET external_id=$2,status='FEED_SENT' WHERE key=$1 AND status='RESERVED'",[key,String(feedId)]);
+ const form=new FormData();form.append('published','false');form.append('source',new Blob([row.story],{type:'image/png'}),'pasarela-story.png');
+ const photo=await request(PAGE+'/photos',{method:'POST',body:form});if(!photo.id)throw Error('STORY_UPLOAD_UNKNOWN');
+ const story=await request(PAGE+'/photo_stories',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({photo_id:String(photo.id)})});
+ if(story.success!==true)throw Error('STORY_RESULT_UNKNOWN');storyId=story.post_id||null;
+ await pool.query("UPDATE pasarela_viral_outbox_v1 SET status='PUBLISHED',story_external_id=$2 WHERE key=$1",[key,storyId]);
+ return {status:'PUBLISHED',published:true,feedId,storyId,format};
+ }catch{
+ try{await pool.query("UPDATE pasarela_viral_outbox_v1 SET status='RECONCILE_REQUIRED' WHERE key=$1",[key]);}catch{}
+ return {status:'RECONCILE_REQUIRED',published:feedId?true:null,feedId,storyId,retryAutomatically:false};
+ }
+}
+module.exports={publishOne};
