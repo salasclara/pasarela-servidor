@@ -5445,6 +5445,7 @@ async function generarCaptionFacebookPasarela(titulo, articulo) {
 }
 
 async function autoPublicarPasarela() {
+  if (process.env.PASARELA_LEGACY_PUBLISH_DISABLED === 'yes') { console.log('[AutoPublish-Pasarela] Legacy publisher disabled by explicit cutover flag'); return; }
   if (!FB_PAGE_TOKEN) { console.log('[AutoPublish-Pasarela] Sin FB_PAGE_TOKEN — omitiendo'); return; }
   console.log('[AutoPublish-Pasarela] Iniciando publicación editorial...');
   try {
