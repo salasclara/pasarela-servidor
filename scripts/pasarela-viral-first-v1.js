@@ -29,6 +29,8 @@ async function main(){
  finally{await pool.end();}
  }else if(process.env.TIKTOK_MCP_BOOTSTRAP){tiktok.status='WAITING_FOR_PRIVATE_DATABASE_AND_ENABLE_FLAG';}
  const result=await discover({fetchText,externalThemes:tiktok.opportunities});
- console.log(JSON.stringify({...result,tiktok},null,2));
+ const {draftTrendEditorial}=require('../src/services/PasarelaTrendEditorialV1');
+ const editorial=draftTrendEditorial({opportunities:tiktok.opportunities});
+ console.log(JSON.stringify({...result,tiktok,editorial},null,2));
 }
 main().catch(()=>{console.log(JSON.stringify({mode:'READ_ONLY',published:false,error:'DISCOVERY_FAILED'}));process.exitCode=1;});
