@@ -32,7 +32,35 @@ async function main(){
  }
  const token=process.env.FACEBOOK_PAGE_TOKEN;
  if(token&&process.env.FACEBOOK_PAGE_ID==='160291140702239'){
- try{const h={Authorization:'Bearer '+token};const base='https://graph.facebook.com/v26.0/';const who=await(await get(base+'me?fields=id',h)).json();if(who.id!=='160291140702239')throw Error('PAGE');const d=await(await get(base+'160291140702239/posts?limit=50&fields=message,created_time,shares,reactions.limit(0).summary(true),comments.limit(0).summary(true)',h)).json();if(!Array.isArray(d.data))throw Error('DATA');for(const p of d.data){const r=p.reactions?.summary?.total_count,c=p.comments?.summary?.total_count,s=p.shares?.count;if(Number.isFinite(r)&&Number.isFinite(c))posts.push({message:p.message,interactions:r+c+(Number.isFinite(s)?s:0)});}sources.push({name:'Own Facebook posts',count:posts.length});}catch(e){sources.push({name:'Own Facebook posts',status:'unavailable'});}
+ const h={Authorization:'Bearer '+token},base='https://graph.facebook.com/v26.0/';
+ const diagnostic=[];
+ async function readGraph(label,path){
+  try{
+   const res=await fetch(base+path,{headers:h,signal:AbortSignal.timeout(15000),redirect:'error'});
+   const d=await res.json();
+   diagnostic.push({query:label,httpStatus:res.status,errorCode:d.error?.code??null,errorSubcode:d.error?.error_subcode??null,ok:res.ok&&!d.error});
+   return res.ok&&!d.error?d:null;
+  }catch(e){diagnostic.push({query:label,status:'network_or_parse_failure'});return null;}
+ }
+ const who=await readGraph('identity','me?fields=id');
+ if(who?.id==='160291140702239'){
+  const edge='160291140702239/posts?limit=50&fields=';
+  const basic=await readGraph('basic_posts',edge+'id,message,created_time');
+  if(Array.isArray(basic?.data)){
+   const fields=[['reactions','id,reactions.limit(0).summary(true)'],['comments','id,comments.limit(0).summary(true)'],['shares','id,shares']];
+   const maps={};
+   for(const [label,field] of fields){
+    const d=await readGraph(label,edge+encodeURIComponent(field));
+    maps[label]=new Map((Array.isArray(d?.data)?d.data:[]).map(p=>[p.id,label==='shares'?p.shares?.count:p[label]?.summary?.total_count]));
+   }
+   for(const p of basic.data){
+    const values=fields.map(([label])=>maps[label].get(p.id));
+    const known=values.filter(Number.isFinite);
+    if(known.length)posts.push({message:p.message,interactions:known.reduce((a,b)=>a+b,0),observedMetricCount:known.length});
+   }
+   sources.push({name:'Own Facebook posts',count:posts.length,postsRead:basic.data.length,metricCoverage:fields.map(([label])=>({metric:label,count:[...maps[label].values()].filter(Number.isFinite).length})),diagnostic});
+  }else sources.push({name:'Own Facebook posts',status:'unavailable',diagnostic});
+ }else sources.push({name:'Own Facebook posts',status:'identity_failed',diagnostic});
  }else sources.push({name:'Own Facebook posts',status:'not_configured'});
  const ranked=scoreCandidates(news,trends,posts);
  console.log(JSON.stringify({mode:'READ_ONLY',published:false,sources,trendCount:trends.length,newsCount:news.length,rankedCount:ranked.length,candidates:ranked.slice(0,8).map(({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,evidenceStatus,viralConfirmed})=>({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,evidenceStatus,viralConfirmed}))},null,2));
