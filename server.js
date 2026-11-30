@@ -5450,6 +5450,16 @@ async function autoPublicarPasarela() {
   try {
     // 1. Tomar noticia del cache RSS (con imagen preferida)
     const pool_noticias = cacheNoticias.length > 0 ? cacheNoticias : [];
+    // Opt-in observation only: no publishing, DB writes or paid AI in this preview.
+    if (process.env.PASARELA_VIRAL_PREVIEW === 'yes') {
+      const { buildDailyDraft } = require('./src/services/PasarelaDailyDraftV1');
+      const now = Date.now();
+      const date = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
+      const dayIndex = Math.floor(Date.parse(date+'T00:00:00Z') / 86400000);
+      const preview = buildDailyDraft({items:pool_noticias,now,dayIndex});
+      console.log('[Pasarela Viral Preview]', JSON.stringify({mode:preview.mode,published:preview.published,slots:preview.slots.map(s=>({hour:s.hour,type:s.type,status:s.status,source:s.source||null}))}));
+      return preview;
+    }
     if (pool_noticias.length === 0) { console.log('[AutoPublish-Pasarela] Cache RSS vacío — omitiendo'); return; }
     // CAMBIO 4 — Filtro temático Pasarela: bloquear primero temas no editoriales
     const TEMAS_PROHIBIDOS_PASARELA = /\b(crimen|asesin|tiroteo|balacera|accidente|tr[aá]gedia|politic|congres|senado|elecci|guerra|terremoto|tornado|huraca|inundaci|flood|shooting|murder|crime|accident|politics|election|war|arrest|police|protest|violencia|ataque|atentado|muert[eo]s|matan|fatal|crash|disaster|evacua)\b/i;
