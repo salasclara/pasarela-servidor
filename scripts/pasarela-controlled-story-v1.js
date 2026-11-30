@@ -29,4 +29,4 @@ async function main(){
  console.log(JSON.stringify({mode:'CONTROLLED_STORY_TEST',published:story.success===true,postId:story.post_id??null}));
  if(story.success!==true)process.exitCode=2;
 }
-main().catch(()=>{console.log(JSON.stringify({ok:false,reason:'CHECK_FAILED_OR_RESULT_UNKNOWN',retryAutomatically:false}));process.exitCode=1;});
+main().catch(e=>{const known=['CONFIG','PAGE_MISMATCH','API_FAILURE','NO_PHOTO_ID'];const msg=String(e?.message||'');const reason=msg.startsWith('STORY_TEXT_NOT_RENDERED')?'STORY_TEXT_NOT_RENDERED':known.includes(msg)?msg:'CHECK_FAILED_OR_RESULT_UNKNOWN';console.log(JSON.stringify({ok:false,reason,retryAutomatically:false}));process.exitCode=1;});
