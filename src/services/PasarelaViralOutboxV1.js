@@ -6,10 +6,11 @@ async function init(pool){
 }
 async function stage(pool,preview){
  await init(pool);
+ await pool.query('ALTER TABLE pasarela_viral_outbox_v1 ADD COLUMN IF NOT EXISTS feed bytea');
  const results=[];
  for(const item of preview.items||[]){
- if(item.status!=='PREVIEW_READY'||item.published!==false||!item.story?.buffer)continue;
- const r=await pool.query("INSERT INTO pasarela_viral_outbox_v1(key,theme,caption,story) VALUES($1,$2,$3,$4) ON CONFLICT(key) DO NOTHING RETURNING key",[item.key,item.theme,item.caption,item.story.buffer]);
+ if(item.status!=='PREVIEW_READY'||item.published!==false||!item.story?.buffer||!item.feed?.buffer)continue;
+ const r=await pool.query("INSERT INTO pasarela_viral_outbox_v1(key,theme,caption,story,feed) VALUES($1,$2,$3,$4,$5) ON CONFLICT(key) DO UPDATE SET feed=EXCLUDED.feed WHERE pasarela_viral_outbox_v1.feed IS NULL AND pasarela_viral_outbox_v1.status='PREVIEW' AND pasarela_viral_outbox_v1.caption=EXCLUDED.caption RETURNING key",[item.key,item.theme,item.caption,item.story.buffer,item.feed.buffer]);
  results.push({key:item.key,theme:item.theme,status:r.rowCount?'STAGED_PREVIEW':'ALREADY_STAGED',published:false});
  }
  return results;
