@@ -38,7 +38,7 @@ async function main(){
  if(process.env.TIKTOK_MCP_DATABASE_URL){
  const {Pool}=require('pg');
  const pool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
- try{const {stage}=require('../src/services/PasarelaViralOutboxV1');outbox={status:'OK',items:await stage(pool,preview)};}catch{outbox={status:'OUTBOX_FAILED',items:[]};}finally{await pool.end();}
+ try{const {stage}=require('../src/services/PasarelaViralOutboxV1');outbox={status:'OK',items:await stage(pool,preview)};const {planNext}=require('../src/services/PasarelaViralPublishPlanV1');outbox.publishPlan=await planNext(pool,{pageId:process.env.FACEBOOK_PAGE_ID});}catch{outbox={status:'OUTBOX_FAILED',items:[]};}finally{await pool.end();}
  }
  console.log(JSON.stringify({...result,tiktok,editorial,production,outbox},null,2));
 }
