@@ -28,7 +28,7 @@ async function main(){
  }catch(e){const msg=String(e?.message||'');tiktok.status=/^(HTTP_\d{3}|REFRESH_FAILED|INVALID_BOOTSTRAP|INVALID_TOKEN_ENDPOINT)$/.test(msg)?msg:'TIKTOK_DISCOVERY_FAILED';}
  finally{await pool.end();}
  }else if(process.env.TIKTOK_MCP_BOOTSTRAP){tiktok.status='WAITING_FOR_PRIVATE_DATABASE_AND_ENABLE_FLAG';}
- const result=await discover({fetchText,externalThemes:tiktok.opportunities});
+ const result=await discover({fetchText,externalThemes:tiktok.opportunities,exploratoryThemes:tiktok.exploratory});
  const {draftTrendEditorial}=require('../src/services/PasarelaTrendEditorialV1');
  const editorial=draftTrendEditorial({opportunities:tiktok.opportunities});
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
