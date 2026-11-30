@@ -5384,7 +5384,7 @@ async function publicarFotoBuffer(buffer, caption) {
   return new Promise((resolve, reject) => {
     const req = require('https').request({
       hostname: 'graph.facebook.com',
-      path: '/v19.0/' + FB_PAGE_ID + '/photos',
+      path: '/v26.0/' + FB_PAGE_ID + '/photos',
       method: 'POST',
       headers: form.getHeaders(),
     }, res => {
