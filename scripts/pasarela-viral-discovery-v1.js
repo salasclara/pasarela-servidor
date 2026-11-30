@@ -23,9 +23,12 @@ function historicalTheme(title){
  const g=groups.find(x=>x[1].test(t));
  return g?{theme:g[0],sample:g[2],medianViews:g[3],advisoryOnly:true,bonus:g[0]==='runway'?15:g[0]==='pageant'?3:0}:null;
 }
+function selectOpportunities(ranked){
+ return ranked.filter(n=>n.trendMatches.length>0).slice(0,3).map(n=>({title:n.title,source:n.source,url:n.url,priority:n.priority,evidenceStatus:n.evidenceStatus,status:'needs_editorial_and_image_rights_review',published:false}));
+}
 function scoreCandidates(news,trends,posts,now=Date.now()){
  // Require an explicit fashion or beauty angle in the headline, not incidental RSS body keywords.
- const editorial=/\b(moda|fashion|pasarela|runway|vestidos?|dress|outfits?|maquillaje|makeup|belleza|beauty|supermodelos?|supermodels?|miss universo|miss universe|alfombra roja|red carpet|zapatos?|sneakers|tacones|peinados?|hairstyles?|couture|modelaje|street style)\b/;
+ const editorial=/\b(moda|fashion|pasarela|runway|vestidos?|dress|outfits?|maquillaje|makeup|belleza|beauty|supermodelos?|supermodels?|miss universo|miss universe|nyfw|semana de la moda|certamen de belleza|beauty pageant|modelos?|alfombra roja|red carpet|zapatos?|sneakers|tacones|peinados?|hairstyles?|couture|modelaje|street style)\b/;
  const excluded=/\b(gatos?|perros?|veterinari[oa]s?|mascotas?|pets?|cats?|dogs?|recibidor|mobiliario|decoracion|interiorismo|furniture|home decor|recetas?|recipes?)\b/;
  const eligible=news.filter(n=>{const t=norm(n.titulo||n.title);return editorial.test(t)&&!excluded.test(t);});
  return rankCandidates(eligible,{now}).map(n=>{
@@ -78,7 +81,8 @@ async function main(){
  }else sources.push({name:'Own Facebook posts',status:'identity_failed',diagnostic});
  }else sources.push({name:'Own Facebook posts',status:'not_configured'});
  const ranked=scoreCandidates(news,trends,posts);
- console.log(JSON.stringify({mode:'READ_ONLY',published:false,sources,trendCount:trends.length,newsCount:news.length,rankedCount:ranked.length,candidates:ranked.slice(0,8).map(({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed})=>({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed}))},null,2));
+ const opportunities=selectOpportunities(ranked);
+ console.log(JSON.stringify({mode:'READ_ONLY',published:false,sources,trendCount:trends.length,newsCount:news.length,rankedCount:ranked.length,opportunityCount:opportunities.length,decision:opportunities.length?'REVIEW_OPPORTUNITIES':'NO_CURRENT_TREND_MATCH',opportunities,candidates:ranked.slice(0,8).map(({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed})=>({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed}))},null,2));
 }
 if(require.main===module)main().catch(()=>{console.log('RADAR_READ_FAILED');process.exitCode=1;});
-module.exports={scoreCandidates};
+module.exports={scoreCandidates,selectOpportunities};
