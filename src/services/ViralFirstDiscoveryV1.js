@@ -14,9 +14,10 @@ function selectThemes(trends,max=20){
  for(const t of trends){const key=normalize(t.term);if(!key)continue;const old=map.get(key);if(old){old.signals.push(t);old.traffic=Math.max(old.traffic,t.traffic);}else map.set(key,{term:t.term,traffic:t.traffic,signals:[t]});}
  return [...map.values()].sort((a,b)=>b.traffic-a.traffic).slice(0,max);
 }
-function researchUrl(theme,brand=PASARELA){
- const q='"'+theme.term.replace(/["\r\n]/g,' ')+'" ('+brand.angle+') when:2d';
- return 'https://news.google.com/rss/search?'+new URLSearchParams({q,hl:'es',gl:'US',ceid:'US:es'});
+function researchUrl(theme,brand=PASARELA,attempt=0){
+ const term='"'+theme.term.replace(/["\r\n]/g,' ')+'"';
+ const q=attempt===0?term+' ('+brand.angle+') when:2d':term+' when:2d';
+ return 'https://news.google.com/rss/search?'+new URLSearchParams({q,hl:attempt===0?'es':'en-US',gl:attempt===0?'MX':'US',ceid:attempt===0?'MX:es':'US:en'});
 }
 function parseResearch(xml,theme,brand=PASARELA,now=Date.now()){
  const key=' '+normalize(theme.term)+' ';
@@ -33,10 +34,31 @@ function qualify(theme,articles){
 async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20}){
  const signals=[],diagnostic=[];
  for(const geo of brand.regions){try{const rows=parseTrends(await fetchText('https://trends.google.com/trending/rss?geo='+geo),geo,now);signals.push(...rows);diagnostic.push({provider:'Google Trends',geo,count:rows.length});}catch{diagnostic.push({provider:'Google Trends',geo,status:'unavailable'});}}
- const themes=selectThemes(signals,maxThemes),researched=[];
+ const excluded=brand.id==='pasarela'?/\b(fortnite|videojuegos?|gaming|cupon|coupon|free coffee|dunkin|war|guerra|futbol|football|nba|nfl|cook islands|new york times|dof)\b/:/$a/;
+ const allThemes=selectThemes(signals,maxThemes);
+ const themes=allThemes.filter(t=>!excluded.test(normalize(t.term))),researched=[];
+ const excludedThemes=allThemes.filter(t=>excluded.test(normalize(t.term))).map(t=>t.term);
  // Query each already-trending topic with the brand angle; do not start from generic articles.
- for(let i=0;i<themes.length;i+=4){await Promise.all(themes.slice(i,i+4).map(async theme=>{try{researched.push(qualify(theme,parseResearch(await fetchText(researchUrl(theme,brand)),theme,brand,now)));}catch{researched.push({...qualify(theme,[]),status:'RESEARCH_UNAVAILABLE'});}}));}
+ for(let i=0;i<themes.length;i+=4){await Promise.all(themes.slice(i,i+4).map(async theme=>{
+ const attempts=[],articles=new Map();
+ for(let attempt=0;attempt<2;attempt++){
+ try{
+ const xml=await fetchText(researchUrl(theme,brand,attempt));
+ if(!/<rss\b/i.test(xml))throw Error('NOT_RSS');
+ const rawCount=entries(xml).length;
+ const rows=parseResearch(xml,theme,brand,now);
+ for(const row of rows)articles.set(row.url,row);
+ attempts.push({attempt,rawCount,matched:rows.length,status:rawCount?'RSS_OK':'NO_RESULTS'});
+ if(qualify(theme,[...articles.values()]).sourceCount>=2)break;
+ }catch(e){const msg=String(e?.message||'');attempts.push({attempt,status:/^HTTP_\d{3}$/.test(msg)?msg:msg==='NOT_RSS'?'NOT_RSS':msg==='REDIRECT_BLOCKED'?'REDIRECT_BLOCKED':'NETWORK_OR_PARSE_ERROR'});}
+ }
+ const result=qualify(theme,[...articles.values()]);
+ if(!attempts.some(x=>x.status==='RSS_OK'||x.status==='NO_RESULTS'))result.status='RESEARCH_UNAVAILABLE';
+ else if(!articles.size)result.status='NO_RELEVANT_ARTICLES';
+ researched.push({...result,attempts});
+ }));}
+
  const candidates=researched.filter(r=>r.status==='RESEARCH_CANDIDATE').sort((a,b)=>b.searchTrafficLowerBound-a.searchTrafficLowerBound).slice(0,3);
- return {mode:'READ_ONLY',strategy:'VIRAL_FIRST',brand:brand.id,published:false,diagnostic,signalCount:signals.length,themesInvestigated:themes.length,candidates,researched:researched.map(({theme,status,sourceCount,searchTrafficLowerBound})=>({theme,status,sourceCount,searchTrafficLowerBound})),decision:candidates.length?'REVIEW_RESEARCH_CANDIDATES':'NO_QUALIFIED_CURRENT_TOPIC'};
+ return {mode:'READ_ONLY',strategy:'VIRAL_FIRST',brand:brand.id,published:false,diagnostic,signalCount:signals.length,themesInvestigated:themes.length,excludedThemes,candidates,researched:researched.map(({theme,status,sourceCount,searchTrafficLowerBound,attempts})=>({theme,status,sourceCount,searchTrafficLowerBound,attempts})),decision:candidates.length?'REVIEW_RESEARCH_CANDIDATES':'NO_QUALIFIED_CURRENT_TOPIC'};
 }
 module.exports={PASARELA,parseTraffic,parseTrends,selectThemes,researchUrl,parseResearch,qualify,discover};
