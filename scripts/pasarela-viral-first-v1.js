@@ -15,4 +15,20 @@ async function fetchText(url){
  }
  throw Error('REDIRECT_BLOCKED');
 }
-discover({fetchText}).then(r=>console.log(JSON.stringify(r,null,2))).catch(()=>{console.log(JSON.stringify({mode:'READ_ONLY',published:false,error:'DISCOVERY_FAILED'}));process.exitCode=1;});
+async function main(){
+ const {classifyTikTok}=require('../src/services/TikTokTrendEvidenceV1');
+ let tiktok={status:'NOT_CONFIGURED',published:false,opportunities:[],exploratory:[]};
+ if(process.env.TIKTOK_MCP_BOOTSTRAP&&process.env.TIKTOK_MCP_DATABASE_URL&&process.env.TIKTOK_MCP_ENABLED==='yes'){
+ const {Pool}=require('pg');
+ const pool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+ try{
+ const {collect}=require('../src/services/TikTokRenewableDiscoveryV1');
+ const snapshot=await collect({pool,bootstrap:process.env.TIKTOK_MCP_BOOTSTRAP});
+ tiktok={status:snapshot.results.some(x=>x.ok)?'OK':'NO_SUCCESSFUL_QUERIES',...classifyTikTok(snapshot.results,{observedAt:snapshot.observedAt})};
+ }catch(e){const msg=String(e?.message||'');tiktok.status=/^(HTTP_\d{3}|REFRESH_FAILED|INVALID_BOOTSTRAP|INVALID_TOKEN_ENDPOINT)$/.test(msg)?msg:'TIKTOK_DISCOVERY_FAILED';}
+ finally{await pool.end();}
+ }else if(process.env.TIKTOK_MCP_BOOTSTRAP){tiktok.status='WAITING_FOR_PRIVATE_DATABASE_AND_ENABLE_FLAG';}
+ const result=await discover({fetchText,externalThemes:tiktok.opportunities});
+ console.log(JSON.stringify({...result,tiktok},null,2));
+}
+main().catch(()=>{console.log(JSON.stringify({mode:'READ_ONLY',published:false,error:'DISCOVERY_FAILED'}));process.exitCode=1;});
