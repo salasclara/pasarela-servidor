@@ -33,7 +33,7 @@ async function main(){
  const editorial=draftTrendEditorial({opportunities:tiktok.opportunities,candidates:result.candidates});
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
  const preview=await prepareTrendPreview(editorial);
- const production={...preview,items:preview.items.map(({story,...item})=>({...item,story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
+ const production={...preview,items:preview.items.map(({story,feed,...item})=>({...item,feed:{mimeType:feed.mimeType,width:feed.width,height:feed.height,rights:feed.rights,bytes:feed.buffer.length},story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
  let outbox={status:'NOT_CONFIGURED',items:[]};
  if(process.env.TIKTOK_MCP_DATABASE_URL){
  const {Pool}=require('pg');
