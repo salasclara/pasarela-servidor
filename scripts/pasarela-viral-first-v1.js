@@ -34,6 +34,12 @@ async function main(){
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
  const preview=await prepareTrendPreview(editorial);
  const production={...preview,items:preview.items.map(({story,...item})=>({...item,story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
- console.log(JSON.stringify({...result,tiktok,editorial,production},null,2));
+ let outbox={status:'NOT_CONFIGURED',items:[]};
+ if(process.env.TIKTOK_MCP_DATABASE_URL){
+ const {Pool}=require('pg');
+ const pool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+ try{const {stage}=require('../src/services/PasarelaViralOutboxV1');outbox={status:'OK',items:await stage(pool,preview)};}catch{outbox={status:'OUTBOX_FAILED',items:[]};}finally{await pool.end();}
+ }
+ console.log(JSON.stringify({...result,tiktok,editorial,production,outbox},null,2));
 }
 main().catch(()=>{console.log(JSON.stringify({mode:'READ_ONLY',published:false,error:'DISCOVERY_FAILED'}));process.exitCode=1;});
