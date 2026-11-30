@@ -1,0 +1,32 @@
+'use strict';
+// Dedicated long-lived worker; discovery and release run sequentially.
+const {spawn}=require('node:child_process');
+const {currentSlot}=require('../src/services/PasarelaViralScheduleV1');
+let busy=false,lastDiscovery=0,lastSlot=null,stopping=false,child=null;
+function run(script,timeout){
+ return new Promise(resolve=>{
+ child=spawn(process.execPath,[require('node:path').join(__dirname,script)],{stdio:['ignore','inherit','inherit']});
+ const timer=setTimeout(()=>child?.kill('SIGKILL'),timeout);
+ child.once('error',()=>{clearTimeout(timer);child=null;resolve(false);});
+ child.once('exit',code=>{clearTimeout(timer);child=null;resolve(code===0);});
+ });
+}
+async function tick(){
+ if(busy||stopping)return;busy=true;
+ try{
+ const slot=currentSlot();
+ if(Date.now()-lastDiscovery>=30*60*1000){
+ lastDiscovery=Date.now();
+ await run('pasarela-viral-first-v1.js',8*60*1000);
+ }
+ const active=currentSlot();
+ if(active&&active.id!==lastSlot&&!stopping){
+ lastSlot=active.id;
+ await run('pasarela-viral-scheduled-release-v1.js',3*60*1000);
+ }
+ }finally{busy=false;}
+}
+const timer=setInterval(()=>{tick().catch(()=>console.log('VIRAL_WORKER_TICK_FAILED'));},30000);
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{stopping=true;clearInterval(timer);if(child)child.kill('SIGTERM');});
+console.log(JSON.stringify({status:'VIRAL_WORKER_STARTED',discoveryEveryMinutes:30,timezone:'America/Chicago',liveEnabled:process.env.PASARELA_VIRAL_PUBLISH_ENABLED==='yes'&&process.env.PASARELA_LEGACY_DISABLED_CONFIRMED==='yes'}));
+tick().catch(()=>console.log('VIRAL_WORKER_TICK_FAILED'));
