@@ -14,3 +14,5 @@ jobs:
         with:
           node-version: '22'
       - run: node --test test/pasarela-*-v1.test.js
+      - name: Editorial preview (fixed sample, no publishing)
+        run: node scripts/pasarela-real-news-preview-v1.js
