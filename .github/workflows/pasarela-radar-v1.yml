@@ -16,3 +16,7 @@ jobs:
       - run: node --test test/pasarela-*-v1.test.js
       - name: Editorial preview (fixed sample, no publishing)
         run: node scripts/pasarela-real-news-preview-v1.js
+      - name: Check server syntax without startup
+        run: node --check server.js
+      - name: Live RSS preview (read only)
+        run: node scripts/pasarela-live-rss-preview-v1.js
