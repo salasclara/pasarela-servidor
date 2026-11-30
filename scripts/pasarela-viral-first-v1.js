@@ -31,6 +31,9 @@ async function main(){
  const result=await discover({fetchText,externalThemes:tiktok.opportunities});
  const {draftTrendEditorial}=require('../src/services/PasarelaTrendEditorialV1');
  const editorial=draftTrendEditorial({opportunities:tiktok.opportunities});
- console.log(JSON.stringify({...result,tiktok,editorial},null,2));
+ const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
+ const preview=await prepareTrendPreview(editorial);
+ const production={...preview,items:preview.items.map(({story,...item})=>({...item,story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
+ console.log(JSON.stringify({...result,tiktok,editorial,production},null,2));
 }
 main().catch(()=>{console.log(JSON.stringify({mode:'READ_ONLY',published:false,error:'DISCOVERY_FAILED'}));process.exitCode=1;});
