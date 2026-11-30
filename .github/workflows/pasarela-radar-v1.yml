@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install existing locked dependencies
+        run: npm ci --ignore-scripts
       - run: node --test test/pasarela-*-v1.test.js
       - name: Editorial preview (fixed sample, no publishing)
         run: node scripts/pasarela-real-news-preview-v1.js
