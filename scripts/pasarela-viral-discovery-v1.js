@@ -9,6 +9,20 @@ async function get(url,headers={}){
  if(!r.ok)throw Error('HTTP_'+r.status);
  return r;
 }
+// Provisional historical prior from Meta CSV Sep 1–Nov 29, 2026.
+// Export page ID differs from publisher ID; advisory only, not proof of page identity.
+// Mutually exclusive title-keyword groups in priority order; mixed formats.
+function historicalTheme(title){
+ const t=norm(title);
+ const groups=[
+ ['runway',/\b(nyfw|fashion week|semana de la moda|mila hoffman)\b/,20,140],
+ ['pageant',/\b(miss universo|miss universe|reina|reinas|corona|certamen)\b/,24,9],
+ ['models',/\b(sabrina castellanos|esmeralda chirinos|rosmary briceno|modelo|modelos|modelaje)\b/,41,7],
+ ['celebrity',/\b(jennifer lopez|celebridad|celebridades|alfombra roja|red carpet)\b/,6,6.5],
+ ['nostalgia',/\b(nostalgia|anos 90|anos 80|supermodelos)\b/,10,7.5]];
+ const g=groups.find(x=>x[1].test(t));
+ return g?{theme:g[0],sample:g[2],medianViews:g[3],advisoryOnly:true,bonus:g[0]==='runway'?15:g[0]==='pageant'?3:0}:null;
+}
 function scoreCandidates(news,trends,posts,now=Date.now()){
  // Require an explicit fashion or beauty angle in the headline, not incidental RSS body keywords.
  const editorial=/\b(moda|fashion|pasarela|runway|vestidos?|dress|outfits?|maquillaje|makeup|belleza|beauty|supermodelos?|supermodels?|miss universo|miss universe|alfombra roja|red carpet|zapatos?|sneakers|tacones|peinados?|hairstyles?|couture|modelaje|street style)\b/;
@@ -16,10 +30,11 @@ function scoreCandidates(news,trends,posts,now=Date.now()){
  const eligible=news.filter(n=>{const t=norm(n.titulo||n.title);return editorial.test(t)&&!excluded.test(t);});
  return rankCandidates(eligible,{now}).map(n=>{
  const title=' '+norm(n.title)+' ';
+ const historicalPrior=historicalTheme(n.title);
  const matches=trends.filter(t=>{const q=norm(t.term);return q.length>=5&&title.includes(' '+q+' ');});
  const observed=posts.filter(p=>{const words=norm(p.message).split(' ').filter(w=>w.length>=6);return [...new Set(words)].filter(w=>title.includes(' '+w+' ')).length>=2;});
  const interactions=observed.map(p=>p.interactions).filter(Number.isFinite);
- return {...n,trendMatches:matches,historicalMatches:observed.length,historicalInteractions:interactions.length?Math.max(...interactions):null,priority:n.score+Math.min(30,matches.length*15)+Math.min(25,interactions.length?Math.log10(1+Math.max(...interactions))*8:0),evidenceStatus:matches.length?'search_trend_match':interactions.length?'historical_engagement_match':'editorial_only',viralConfirmed:false};
+ return {...n,trendMatches:matches,historicalMatches:observed.length,historicalInteractions:interactions.length?Math.max(...interactions):null,historicalPrior,priority:n.score+(historicalPrior?.bonus||0)+Math.min(30,matches.length*15)+Math.min(25,interactions.length?Math.log10(1+Math.max(...interactions))*8:0),evidenceStatus:matches.length?'search_trend_match':interactions.length?'historical_engagement_match':'editorial_only',viralConfirmed:false};
  }).sort((a,b)=>b.priority-a.priority);
 }
 async function main(){
@@ -63,7 +78,7 @@ async function main(){
  }else sources.push({name:'Own Facebook posts',status:'identity_failed',diagnostic});
  }else sources.push({name:'Own Facebook posts',status:'not_configured'});
  const ranked=scoreCandidates(news,trends,posts);
- console.log(JSON.stringify({mode:'READ_ONLY',published:false,sources,trendCount:trends.length,newsCount:news.length,rankedCount:ranked.length,candidates:ranked.slice(0,8).map(({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,evidenceStatus,viralConfirmed})=>({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,evidenceStatus,viralConfirmed}))},null,2));
+ console.log(JSON.stringify({mode:'READ_ONLY',published:false,sources,trendCount:trends.length,newsCount:news.length,rankedCount:ranked.length,candidates:ranked.slice(0,8).map(({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed})=>({title,source,url,priority,trendMatches,historicalMatches,historicalInteractions,historicalPrior,evidenceStatus,viralConfirmed}))},null,2));
 }
 if(require.main===module)main().catch(()=>{console.log('RADAR_READ_FAILED');process.exitCode=1;});
 module.exports={scoreCandidates};
