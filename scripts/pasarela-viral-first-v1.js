@@ -30,7 +30,7 @@ async function main(){
  }else if(process.env.TIKTOK_MCP_BOOTSTRAP){tiktok.status='WAITING_FOR_PRIVATE_DATABASE_AND_ENABLE_FLAG';}
  const result=await discover({fetchText,externalThemes:tiktok.opportunities,exploratoryThemes:tiktok.exploratory});
  const {draftTrendEditorial}=require('../src/services/PasarelaTrendEditorialV1');
- const editorial=draftTrendEditorial({opportunities:tiktok.opportunities});
+ const editorial=draftTrendEditorial({opportunities:tiktok.opportunities,candidates:result.candidates});
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
  const preview=await prepareTrendPreview(editorial);
  const production={...preview,items:preview.items.map(({story,...item})=>({...item,story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
