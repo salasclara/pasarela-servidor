@@ -5445,7 +5445,7 @@ async function generarCaptionFacebookPasarela(titulo, articulo) {
 }
 
 async function autoPublicarPasarela() {
-  if (!FB_PAGE_TOKEN) { console.log('[AutoPublish-Pasarela] Sin FB_PAGE_TOKEN — omitiendo'); return; }
+  if (process.env.PASARELA_VIRAL_PREVIEW !== 'yes' && !FB_PAGE_TOKEN) { console.log('[AutoPublish-Pasarela] Sin FB_PAGE_TOKEN — omitiendo'); return; }
   console.log('[AutoPublish-Pasarela] Iniciando publicación editorial...');
   try {
     // 1. Tomar noticia del cache RSS (con imagen preferida)
@@ -5587,6 +5587,7 @@ setInterval(async () => {
     console.log(`[AutoPublish] ⏰ Hora programada: ${hora}:00 Central — iniciando ciclo`);
     // Pasarela: un ciclo editorial en cada franja horaria activa (9 a. m., 3 p. m. y 9 p. m.).
     await autoPublicarPasarela();
+    if (process.env.PASARELA_VIRAL_PREVIEW === 'yes') return;
     await new Promise(r => setTimeout(r, 15000));
     await autoPublicarPaginasExtra(hora);
   }
@@ -5602,6 +5603,7 @@ function fechaActualCentral() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 setInterval(async () => {
+  if (process.env.PASARELA_VIRAL_PREVIEW === 'yes') return;
   if (String(process.env.FANCY_APPROVED_ROTATION_ENABLED || '').toLowerCase() !== 'true') return;
   const hora = horaActualCentral();
   const min = new Date().getUTCMinutes();
@@ -5624,7 +5626,7 @@ console.log('[Fancy Product Find] 12:00 PM Central | enabled:', String(process.e
 // Fancy editorial web-first distribution: isolated opt-in, OFF by default.
 // Never changes existing Pasarela / other-page schedulers.
 // Stage-only unless a separate send switch and exact operator confirmation exist.
-if (process.env.FANCY_WEB_SOCIAL_SCHEDULER_ENABLED === 'yes') {
+if (process.env.PASARELA_VIRAL_PREVIEW !== 'yes' && process.env.FANCY_WEB_SOCIAL_SCHEDULER_ENABLED === 'yes') {
   try {
     const { startScheduler } = require('./src/services/FancyWebSocialScheduleV1');
     startScheduler();
