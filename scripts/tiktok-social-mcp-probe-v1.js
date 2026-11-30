@@ -49,6 +49,21 @@ async function main(){
  const result=await rpc('tools/list',{},1);
  if(!Array.isArray(result.result?.tools))throw Error('TOOLS_LIST_FAILED');
  const tools=result.result.tools.filter(t=>allow.has(t.name)).map(t=>({name:t.name,description:t.description,inputSchema:t.inputSchema,readOnly:t.annotations?.readOnlyHint===true}));
- console.log(JSON.stringify({mode:'READ_ONLY',published:false,discoveryScope:true,extraScopesGranted:granted.filter(x=>x&&x!==SCOPE).length,tools,tokenPersisted:false},null,2));
+ const available=new Set(tools.map(t=>t.name));
+ const queries=[{name:'discovery_search',arguments:{is_personalized:false}},{name:'discovery_search_recommend_get',arguments:{query:'fashion',is_personalized:false}},{name:'discovery_search_recommend_get',arguments:{query:'Miss Universe',is_personalized:false}},{name:'discovery_search_recommend_get',arguments:{query:'celebrity red carpet',is_personalized:false}}];
+ const results=[];
+ for(const [index,q] of queries.entries()){
+ if(!available.has(q.name))continue;
+ try{
+ const response=await rpc('tools/call',q,index+2);
+ const result=response.result;
+ // Only print discovery payloads; redact credential-like fields recursively.
+ const scrub=(v)=>Array.isArray(v)?v.map(scrub):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).filter(([k])=>!/(token|secret|authorization|cookie|credential)/i.test(k)).map(([k,x])=>[k,scrub(x)])):typeof v==='string'?v.replace(/Bearer\s+[A-Za-z0-9._~+\/=-]+/gi,'[REDACTED]'):v;
+ const data=result?.structuredContent??result?.content??null;
+ const safe=JSON.stringify(scrub(data));
+ results.push({query:q.arguments.query??'general_trends',ok:!!result&&!result.isError&&!response.error,data:safe?.length<=30000?JSON.parse(safe):null,truncated:(safe?.length??0)>30000});
+ }catch(e){results.push({query:q.arguments.query??'general_trends',ok:false,reason:/^HTTP_\d{3}$/.test(String(e.message))?e.message:'TOOL_CALL_FAILED'});}
+ }
+ console.log(JSON.stringify({mode:'READ_ONLY',published:false,discoveryScope:true,extraScopesGranted:granted.filter(x=>x&&x!==SCOPE).length,tools,results,tokenPersisted:false},null,2));
 }
 main().catch(e=>{const msg=String(e?.message||'');console.log(JSON.stringify({ok:false,reason:/^[A-Z_0-9]+$/.test(msg)?msg:'PROBE_FAILED',published:false}));process.exitCode=1;});
