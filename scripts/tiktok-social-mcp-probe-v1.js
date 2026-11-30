@@ -45,6 +45,17 @@ async function main(){
  if(!tokens.access_token)throw Error('TOKEN_EXCHANGE_FAILED');
  const granted=String(tokens.scope||'').split(/\s+/);
  if(!granted.includes(SCOPE))throw Error('DISCOVERY_SCOPE_NOT_CONFIRMED');
+ // Explicit export for operator transfer into a Railway secret, never stdout or repository.
+ if(process.argv.includes('--copy-railway-secret')){
+  if(!tokens.refresh_token)throw Error('REFRESH_TOKEN_MISSING');
+  if(process.platform!=='win32')throw Error('WINDOWS_CLIPBOARD_REQUIRED');
+  const {spawnSync}=require('node:child_process');
+  const bundle=JSON.stringify({clientId:reg.client_id,refreshToken:tokens.refresh_token,tokenEndpoint,scope:tokens.scope});
+  const copied=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','$v=[Console]::In.ReadToEnd(); Set-Clipboard -Value $v'],{input:bundle,encoding:'utf8',windowsHide:true});
+  if(copied.status!==0)throw Error('CLIPBOARD_COPY_FAILED');
+  console.log(JSON.stringify({railwaySecretCopied:true,variable:'TIKTOK_MCP_BOOTSTRAP',warning:'Paste only into the Railway secret variable, then clear clipboard. Never paste into chat.'}));
+  return;
+ }
  const rpc=async(method,params,id)=>request(BASE,{method:'POST',headers:{Authorization:'Bearer '+tokens.access_token,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id,method,params})});
  const result=await rpc('tools/list',{},1);
  if(!Array.isArray(result.result?.tools))throw Error('TOOLS_LIST_FAILED');
