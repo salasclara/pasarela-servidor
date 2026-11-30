@@ -13,4 +13,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test test/pasarela-viral-radar-v1.test.js test/pasarela-text-drafts-v1.test.js
+      - run: node --test test/pasarela-*-v1.test.js
