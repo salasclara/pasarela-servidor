@@ -22,3 +22,10 @@ jobs:
         run: node --check server.js
       - name: Live RSS preview (read only)
         run: node scripts/pasarela-live-rss-preview-v1.js
+      - name: Export review package
+        run: node scripts/pasarela-export-preview-v1.js pasarela-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pasarela-editorial-preview
+          path: pasarela-preview/
+          retention-days: 7
