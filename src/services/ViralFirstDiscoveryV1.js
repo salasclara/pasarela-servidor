@@ -31,11 +31,16 @@ function qualify(theme,articles){
  const distinct=new Set(articles.map(a=>normalize(a.source)));
  return {theme:theme.term,searchTrafficLowerBound:theme.traffic,signals:theme.signals,articles:articles.slice(0,5),sourceCount:distinct.size,status:distinct.size>=2?'RESEARCH_CANDIDATE':'INSUFFICIENT_CORROBORATION',socialViralityConfirmed:false,published:false};
 }
-async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20}){
+async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20,externalThemes=[]}){
  const signals=[],diagnostic=[];
  for(const geo of brand.regions){try{const rows=parseTrends(await fetchText('https://trends.google.com/trending/rss?geo='+geo),geo,now);signals.push(...rows);diagnostic.push({provider:'Google Trends',geo,count:rows.length});}catch{diagnostic.push({provider:'Google Trends',geo,status:'unavailable'});}}
  const excluded=brand.id==='pasarela'?/\b(fortnite|videojuegos?|gaming|cupon|coupon|free coffee|dunkin|war|guerra|futbol|football|nba|nfl|cook islands|new york times|dof)\b/:/$a/;
- const allThemes=selectThemes(signals,maxThemes);
+ const googleThemes=selectThemes(signals,maxThemes);
+ const external=externalThemes.filter(t=>t?.priority==='RESEARCH_NOW'&&t.brand===brand.id&&typeof t.term==='string'&&t.signals?.some(s=>s.provider==='TikTok Social MCP'&&s.evidence==='GENERAL_TREND_LIST')&&Number.isFinite(Date.parse(t.observedAt))&&now-Date.parse(t.observedAt)>=-60000&&now-Date.parse(t.observedAt)<=86400000).slice(0,10).map(t=>({term:t.term,traffic:null,signals:t.signals}));
+ const combined=new Map();
+ for(const t of [...external,...googleThemes]){const k=normalize(t.term),old=combined.get(k);if(old){old.signals.push(...t.signals);if(t.traffic!==null)old.traffic=Math.max(old.traffic||0,t.traffic);}else combined.set(k,{...t,signals:[...t.signals]});}
+ const allThemes=[...combined.values()].slice(0,maxThemes);
+ diagnostic.push({provider:'TikTok Social MCP',count:external.length});
  const themes=allThemes.filter(t=>!excluded.test(normalize(t.term))),researched=[];
  const excludedThemes=allThemes.filter(t=>excluded.test(normalize(t.term))).map(t=>t.term);
  // Query each already-trending topic with the brand angle; do not start from generic articles.
@@ -59,6 +64,6 @@ async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20}){
  }));}
 
  const candidates=researched.filter(r=>r.status==='RESEARCH_CANDIDATE').sort((a,b)=>b.searchTrafficLowerBound-a.searchTrafficLowerBound).slice(0,3);
- return {mode:'READ_ONLY',strategy:'VIRAL_FIRST',brand:brand.id,published:false,diagnostic,signalCount:signals.length,themesInvestigated:themes.length,excludedThemes,candidates,researched:researched.map(({theme,status,sourceCount,searchTrafficLowerBound,attempts})=>({theme,status,sourceCount,searchTrafficLowerBound,attempts})),decision:candidates.length?'REVIEW_RESEARCH_CANDIDATES':'NO_QUALIFIED_CURRENT_TOPIC'};
+ return {mode:'READ_ONLY',strategy:'VIRAL_FIRST',brand:brand.id,published:false,diagnostic,signalCount:signals.length+external.length,themesInvestigated:themes.length,excludedThemes,candidates,researched:researched.map(({theme,status,sourceCount,searchTrafficLowerBound,attempts})=>({theme,status,sourceCount,searchTrafficLowerBound,attempts})),decision:candidates.length?'REVIEW_RESEARCH_CANDIDATES':'NO_QUALIFIED_CURRENT_TOPIC'};
 }
 module.exports={PASARELA,parseTraffic,parseTrends,selectThemes,researchUrl,parseResearch,qualify,discover};
