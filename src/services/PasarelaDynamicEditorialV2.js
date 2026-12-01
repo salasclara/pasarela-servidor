@@ -4,7 +4,7 @@ const {createHash}=require('node:crypto');
 const normalize=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function windowId(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
- const h=Number(parts.hour);return parts.year+'-'+parts.month+'-'+parts.day+':'+(h<9?9:h<15?15:21);
+ const h=Number(parts.hour);return parts.year+'-'+parts.month+'-'+parts.day+':'+(h<9?9:h<12?12:h<15?15:h<18?18:21);
 }
 function selectSeeds({opportunities=[],candidates=[]},now=Date.now()){
  const seeds=[];
