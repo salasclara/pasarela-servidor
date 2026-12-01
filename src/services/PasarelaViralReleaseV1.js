@@ -3,7 +3,7 @@
 // A reserved/uncertain package is never retried automatically.
 const PAGE='160291140702239';
 async function publishOne({pool,key,format,token,pageId,enabled,fetcher=fetch}){
- if(enabled!==true||String(pageId)!==PAGE||!token||! /^[a-f0-9]{64}$/.test(key||'')||!['feed_photo','feed_text'].includes(format))throw Error('RELEASE_NOT_AUTHORIZED');
+ if(enabled!==true||String(pageId)!==PAGE||!token||! /^[a-f0-9]{64}$/.test(key||'')||format!=='feed_photo')throw Error('RELEASE_NOT_AUTHORIZED');
  async function request(path,options={}){
  const response=await fetcher('https://graph.facebook.com/v26.0/'+path,{...options,headers:{Authorization:'Bearer '+token,...options.headers},redirect:'error',signal:AbortSignal.timeout(25000)});
  const data=await response.json();
@@ -12,7 +12,8 @@ async function publishOne({pool,key,format,token,pageId,enabled,fetcher=fetch}){
  }
  const who=await request('me?fields=id');if(String(who.id)!==PAGE)throw Error('PAGE_MISMATCH');
  await pool.query('ALTER TABLE pasarela_viral_outbox_v1 ADD COLUMN IF NOT EXISTS story_external_id text');
- const reserved=await pool.query("UPDATE pasarela_viral_outbox_v1 SET status='RESERVED' WHERE key=$1 AND status='PREVIEW' AND feed IS NOT NULL AND created_at >= now()-interval '24 hours' AND created_at <= now() RETURNING key,caption,feed,story",[key]);
+ await pool.query('ALTER TABLE pasarela_viral_outbox_v1 ADD COLUMN IF NOT EXISTS viral_evidence jsonb, ADD COLUMN IF NOT EXISTS photo_verified boolean NOT NULL DEFAULT false');
+ const reserved=await pool.query("UPDATE pasarela_viral_outbox_v1 SET status='RESERVED' WHERE key=$1 AND status='PREVIEW' AND feed IS NOT NULL AND photo_verified=true AND viral_evidence IS NOT NULL AND (viral_evidence->>'provider')='YouTube Data API' AND (viral_evidence->>'views')::bigint>=100000 AND (viral_evidence->>'viewsGrowth')::bigint>0 AND (viral_evidence->>'engagementGrowth')::bigint>0 AND (viral_evidence->>'publishedAt')::timestamptz>=now()-interval '48 hours' AND (viral_evidence->>'observedAt')::timestamptz>=now()-interval '24 hours' AND created_at >= now()-interval '24 hours' AND created_at <= now() RETURNING key,caption,feed,story",[key]);
  const row=reserved.rows[0];if(!row)return {status:'NOT_RESERVED',published:false};
  let feedId=null,storyId=null;
  try{

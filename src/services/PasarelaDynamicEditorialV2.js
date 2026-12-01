@@ -30,9 +30,9 @@ function validate(raw,seed){
  if(headline.length>110||context.length>280||question.length>140||imageQuery.length>90||!question.endsWith('?')||/[\r\n]/.test(headline+context+question)||/https?:|#|@/i.test(headline+context+question)||/\d/.test(headline+context+question))throw Error('INVALID_EDITORIAL');
  return {theme:seed.theme,editorialTopic:seed.theme,format:'ORIGINAL_LIFESTYLE_DISCUSSION',headline,caption:[headline,context,question].join('\n\n'),storyText:headline,imageQuery,contentKey:createHash('sha256').update('pasarela:v2:'+normalize([headline,context,question].join(' '))).digest('hex'),status:'TEXT_PREVIEW',published:false};
 }
-async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHROPIC_API_KEY,fetcher=fetch,now=new Date()}){
+async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHROPIC_API_KEY,fetcher=fetch,now=new Date(),verifiedSeeds}){
  if(!apiKey||process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED!=='yes')return {status:'DYNAMIC_DISABLED',drafts:[]};
- const seeds=selectSeeds({opportunities,candidates},now.getTime());if(!seeds.length)return {status:'NO_ELIGIBLE_SEEDS',drafts:[]};
+ const seeds=Array.isArray(verifiedSeeds)?verifiedSeeds:selectSeeds({opportunities,candidates},now.getTime());if(!seeds.length)return {status:'NO_ELIGIBLE_SEEDS',drafts:[]};
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_viral_outbox_v1 (key text PRIMARY KEY, theme text NOT NULL, caption text NOT NULL, story bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'PREVIEW', external_id text)");
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_dynamic_attempts_v2 (id text PRIMARY KEY, created_at timestamptz DEFAULT now())");
  const recent=await pool.query("SELECT theme,caption,created_at FROM pasarela_viral_outbox_v1 WHERE status IN ('PREVIEW','RESERVED','FEED_SENT','PUBLISHED','RECONCILE_REQUIRED') AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 100");
@@ -44,6 +44,6 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  const data=await res.json();const raw=(data.content?.find(c=>c.type==='text')?.text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
  let draft;try{draft=validate(JSON.parse(raw),seed);}catch{return {status:'EDITORIAL_INVALID_RESPONSE',drafts:[]};}
  if(recent.rows.some(r=>normalize(r.caption)===normalize(draft.caption)||similarCaption(r.caption,draft.caption)))return {status:'DUPLICATE_CAPTION',drafts:[]};
- return {status:'DYNAMIC_READY',drafts:[draft]};
+ if(seed.viralEvidence){draft.viralEvidence=seed.viralEvidence;draft.caption+='\n\nTema de actualidad detectado en: '+seed.viralEvidence.source;} return {status:'DYNAMIC_READY',drafts:[draft]};
 }
 module.exports={generate,selectSeeds,validate,windowId,similarCaption};
