@@ -38,7 +38,12 @@ async function main(){
  }
  console.log(JSON.stringify({status:'EDITORIAL_V2',dynamicStatus}));
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
- const preview=await prepareTrendPreview(editorial);
+ let preview;
+ if(process.env.PEXELS_API_KEY&&process.env.TIKTOK_MCP_DATABASE_URL&&process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'){
+ const {Pool}=require('pg');const photoPool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+ try{const {renderEditorialPhoto}=require('../src/services/PasarelaEditorialPhotoV2');preview=await prepareTrendPreview(editorial,{photoRenderer:draft=>renderEditorialPhoto(draft,{pool:photoPool})});}finally{await photoPool.end();}
+ }else preview=await prepareTrendPreview(editorial);
+ console.log(JSON.stringify({status:'VISUAL_V2',photos:preview.items.filter(i=>i.feed.rights==='PEXELS_ILLUSTRATIVE_LICENSE').length,graphics:preview.items.filter(i=>i.feed.rights==='ORIGINAL_BRANDED_GRAPHIC').length,dynamicStatus}));
  const production={...preview,items:preview.items.map(({story,feed,...item})=>({...item,feed:{mimeType:feed.mimeType,width:feed.width,height:feed.height,rights:feed.rights,bytes:feed.buffer.length},story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
  let outbox={status:'NOT_CONFIGURED',items:[]};
  if(process.env.TIKTOK_MCP_DATABASE_URL){
