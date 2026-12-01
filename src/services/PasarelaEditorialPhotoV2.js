@@ -9,7 +9,7 @@ async function getPhoto(query,{pool,fetcher=fetch,apiKey=process.env.PEXELS_API_
  const url=new URL('https://api.pexels.com/v1/search');url.searchParams.set('query',query);url.searchParams.set('orientation','portrait');url.searchParams.set('per_page','12');
  const res=await fetcher(url,{headers:{Authorization:apiKey},redirect:'error',signal:AbortSignal.timeout(15000)});if(!res.ok)return null;
  const data=await res.json();
- for(const p of (data.photos||[]).filter(safePhoto)){
+ for(const p of rankPhotos(data.photos||[],query).slice(0,5)){
  const exists=await pool.query('SELECT id FROM pasarela_photo_used_v2 WHERE id=$1',[p.id]);if(exists.rowCount)continue;
  const response=await fetcher(p.src.large2x||p.src.large,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!response.ok)continue;
  const length=Number(response.headers.get('content-length'));if(length>12000000)continue;
@@ -21,17 +21,42 @@ async function getPhoto(query,{pool,fetcher=fetch,apiKey=process.env.PEXELS_API_
  }
  return null;
 }
+// Favor relevant editorial subjects over arbitrary first results; metadata is not a visual review.
+function rankPhotos(photos,query){
+ const words=s=>String(s||'').toLowerCase().match(/[a-z]{3,}/g)||[];
+ const generic=new Set(['photo','image','editorial','style','fashion','portrait','elegant','wearing','with','and','the','outfit']);
+ const terms=[...new Set(words(query).filter(w=>!generic.has(w)))];
+ const subject=/\b(woman|women|model|person|man|men|people)\b/i.test(query);
+ return photos.filter(safePhoto).map(p=>{
+ const alt=words(p.alt),match=terms.filter(w=>alt.some(a=>a===w||a===w+'s'||w===a+'s')).length;
+ const person=/\b(woman|women|model|person|man|men|girl|people|female|male)\b/i.test(p.alt);
+ const score=match*5+(person&&subject?7:0)+(p.height>=p.width?2:0)+Math.min(p.width,p.height)/2000;
+ return {p,score,match,person};
+ }).filter(x=>(!subject||x.person)&&(!terms.length||x.match>0)).sort((a,b)=>b.score-a.score).map(x=>x.p);
+}
 function compose(photo,headline,w,h){
- const canvas=createCanvas(w,h),ctx=canvas.getContext('2d');ctx.fillStyle='#23152f';ctx.fillRect(0,0,w,h);
- const top=Math.round(h*.11),bottom=Math.round(h*.67),ih=bottom-top;
- const scale=Math.max(w/photo.image.width,ih/photo.image.height);
- ctx.save();ctx.beginPath();ctx.rect(0,top,w,ih);ctx.clip();ctx.drawImage(photo.image,(w-photo.image.width*scale)/2,top+(ih-photo.image.height*scale)/2,photo.image.width*scale,photo.image.height*scale);ctx.restore();
- ctx.fillStyle='#e91e8f';ctx.fillRect(70,top-12,w-140,8);
- ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 32px sans-serif';ctx.fillText('PASARELA STUDIO INTERNACIONAL',w/2,top-35,w-130);
- ctx.font='bold 58px sans-serif';const lines=[];let line='';for(const word of headline.split(/\s+/)){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>w-150){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);if(lines.length>4)throw Error('HEADLINE_TOO_LONG');
- let y=bottom+Math.round((h-bottom-110-lines.length*70)/2)+65;for(const l of lines){ctx.fillText(l,w/2,y,w-150);y+=70;}
- ctx.fillStyle='#78b843';ctx.fillRect(w/2-120,h-115,240,6);
- ctx.font='26px sans-serif';ctx.fillStyle='#fff';ctx.fillText('Foto ilustrativa: '+photo.photographer+' / Pexels',w/2,h-65,w-120);
+ const canvas=createCanvas(w,h),ctx=canvas.getContext('2d');
+ const scale=Math.max(w/photo.image.width,h/photo.image.height);
+ ctx.drawImage(photo.image,(w-photo.image.width*scale)/2,(h-photo.image.height*scale)/2,photo.image.width*scale,photo.image.height*scale);
+ const gradient=ctx.createLinearGradient(0,h*.42,0,h);
+ gradient.addColorStop(0,'rgba(35,21,47,0)');gradient.addColorStop(.55,'rgba(35,21,47,.88)');gradient.addColorStop(1,'#23152f');
+ ctx.fillStyle=gradient;ctx.fillRect(0,h*.42,w,h*.58);
+ const story=h>1500,top=story?220:90,bottom=story?h-250:h-50;
+ ctx.fillStyle='rgba(35,21,47,.82)';ctx.fillRect(55,top-48,w-110,78);
+ ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';
+ ctx.fillText('PASARELA STUDIO INTERNACIONAL',w/2,top,w-170);
+ ctx.fillStyle='#e91e8f';ctx.fillRect(75,top+23,w-150,7);
+ const words=String(headline).trim().split(/\s+/);let lines=[],size=72;
+ for(;size>=42;size-=4){
+ ctx.font='bold '+size+'px serif';lines=[];let line='';
+ for(const word of words){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>w-170){lines.push(line);line=word;}else line=next;}
+ if(line)lines.push(line);if(lines.length<=4&&lines.every(l=>ctx.measureText(l).width<=w-170))break;
+ }
+ if(size<42)throw Error('HEADLINE_TOO_LONG');
+ const lineHeight=Math.round(size*1.18);let y=bottom-120-(lines.length-1)*lineHeight;
+ ctx.fillStyle='#fff';for(const l of lines){ctx.fillText(l,w/2,y,w-170);y+=lineHeight;}
+ ctx.fillStyle='#78b843';ctx.fillRect(w/2-110,bottom-90,220,6);
+ ctx.fillStyle='#fff';ctx.font='24px sans-serif';ctx.fillText('Foto ilustrativa: '+photo.photographer+' / Pexels',w/2,bottom-46,w-140);
  return canvas.toBuffer('image/png');
 }
 async function renderEditorialPhoto(draft,options){
@@ -40,4 +65,4 @@ async function renderEditorialPhoto(draft,options){
  const photo=await getPhoto(draft.imageQuery,options);if(!photo)return null;
  return {feed:compose(photo,draft.headline,1080,1350),story:compose(photo,draft.headline,1080,1920),credit:'Foto ilustrativa: '+photo.photographer+' / Pexels',source:photo.source};
 }
-module.exports={safePhoto,compose,renderEditorialPhoto};
+module.exports={safePhoto,rankPhotos,compose,renderEditorialPhoto};
