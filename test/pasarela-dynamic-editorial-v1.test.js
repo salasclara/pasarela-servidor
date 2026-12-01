@@ -1,0 +1,17 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {windowId,selectSeeds,validate}=require('../src/services/PasarelaDynamicEditorialV2');
+test('three persistent Dallas generation windows',()=>{
+ const dates=['2026-12-01T12:00:00Z','2026-12-01T16:00:00Z','2026-12-01T23:00:00Z','2026-12-02T04:00:00Z'];
+ assert.deepEqual(dates.map(s=>windowId(new Date(s))),['2026-12-01:9','2026-12-01:15','2026-12-01:21','2026-12-01:21']);
+});
+test('only recent eligible trends, not exploratory keywords',()=>{
+ const now=Date.parse('2026-12-01T12:00:00Z'),x={brand:'pasarela',priority:'RESEARCH_NOW',observedAt:new Date(now).toISOString(),term:'winter style',signals:[{provider:'TikTok Social MCP',evidence:'GENERAL_TREND_LIST'}]};
+ assert.equal(selectSeeds({opportunities:[x,{...x,term:'other',priority:'EXPLORATORY_ONLY'},{...x,term:'old',observedAt:'2026-11-28T12:00:00Z'}]},now).length,1);
+});
+test('valid original copy gets stable content key, invalid data rejected',()=>{
+ const raw={headline:'El poder de los tonos neutros',context:'Combina prendas de textura contrastante para dar profundidad al conjunto.',question:'¿Qué textura prefieres?',imageQuery:'neutral knit fashion'};
+ const a=validate(raw,{theme:'winter fashion'}),b=validate(raw,{theme:'other'});
+ assert.equal(a.contentKey,b.contentKey);assert.equal(a.published,false);
+ assert.throws(()=>validate({...raw,context:'100 millones de vistas'},{theme:'winter fashion'}));
+});
