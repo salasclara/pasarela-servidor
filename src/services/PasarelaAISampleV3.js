@@ -7,11 +7,14 @@ async function makeAISample(pool,{apiKey=process.env.OPENAI_API_KEY,fetcher=fetc
  await pool.query('ALTER TABLE pasarela_viral_outbox_v1 ADD COLUMN IF NOT EXISTS feed bytea');
  const found=await pool.query('SELECT key FROM pasarela_viral_outbox_v1 WHERE key=$1',[KEY]);if(found.rowCount)return {status:'AI_SAMPLE_EXISTS'};
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_sample_attempts_v3 (id text PRIMARY KEY, created_at timestamptz DEFAULT now())");
- const reserved=await pool.query("INSERT INTO pasarela_ai_sample_attempts_v3(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[KEY]);
+ await pool.query("ALTER TABLE pasarela_ai_sample_attempts_v3 ADD COLUMN IF NOT EXISTS result text NOT NULL DEFAULT 'UNKNOWN_PREVIOUS_ATTEMPT'");
+ const setResult=async status=>{await pool.query('UPDATE pasarela_ai_sample_attempts_v3 SET result=$2 WHERE id=$1',[KEY,status]);return {status};};
+ const reserved=await pool.query("INSERT INTO pasarela_ai_sample_attempts_v3(id,result) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING id",[KEY]);
  if(!reserved.rowCount)return {status:'AI_SAMPLE_ALREADY_ATTEMPTED'};
+ try{
  const model='gpt-image-2.6-flare';
  const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(180000),headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},body:JSON.stringify({model,n:1,size:'1024x1536',quality:'medium',output_format:'png',prompt:'Original premium international fashion magazine editorial photograph, a fictional adult woman wearing a beautifully tailored beige suit and ivory top, elegant minimalist accessories, refined outdoor European cafe, sophisticated natural warm light. Show face and complete outfit clearly, three-quarter composition, realistic textiles, tasteful photography, leave bottom third visually quiet for a headline overlay. No text, logos, trademarks or watermarks. Portrait composition.'})});
- if(!res.ok)return {status:'AI_SAMPLE_HTTP_'+res.status};
+ if(!res.ok)return await setResult('AI_SAMPLE_HTTP_'+res.status);
  const data=await res.json();const b64=data.data?.[0]?.b64_json;if(typeof b64!=='string'||b64.length>28000000)throw Error('INVALID_IMAGE');
  const bytes=Buffer.from(b64,'base64');if(bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('INVALID_PNG');
  const {createCanvas,loadImage}=require('@napi-rs/canvas');const image=await loadImage(bytes);if(!image.width||!image.height||image.width*image.height>40000000)throw Error('INVALID_DIMENSIONS');
@@ -28,6 +31,7 @@ async function makeAISample(pool,{apiKey=process.env.OPENAI_API_KEY,fetcher=fetc
  }
  const caption='Muestra privada de OpenAI Image. Texto de referencia, no generado por Claude.\n\n¿La elegancia depende del precio?\n\nImagen ilustrativa generada con IA.';
  await pool.query("INSERT INTO pasarela_viral_outbox_v1(key,theme,caption,story,feed,status) VALUES($1,$2,$3,$4,$5,'VISUAL_TEST') ON CONFLICT DO NOTHING",[KEY,'PRUEBA PRIVADA · Imagen OpenAI',caption,render(1080,1920),render(1080,1350)]);
- return {status:'AI_SAMPLE_READY',model};
+ await setResult('AI_SAMPLE_READY');return {status:'AI_SAMPLE_READY',model};
+ }catch{ return await setResult('AI_SAMPLE_FAILED_OR_UNCERTAIN'); }
 }
 module.exports={makeAISample};
