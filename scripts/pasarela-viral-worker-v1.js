@@ -27,8 +27,8 @@ async function tick(){
  }finally{busy=false;}
 }
 let stopPreview=null;
-if(process.env.PASARELA_PREVIEW_PASSWORD){
- try{stopPreview=require('../src/services/PasarelaPrivatePreviewV2').startPrivatePreview();}catch{console.log(JSON.stringify({status:'PRIVATE_PREVIEW_START_FAILED'}));}
+{
+ try{stopPreview=require('../src/services/PasarelaPrivatePreviewV2').startPrivatePreview({port:8080});}catch{console.log(JSON.stringify({status:'PRIVATE_PREVIEW_START_FAILED'}));}
 }
 const timer=setInterval(()=>{tick().catch(()=>console.log('VIRAL_WORKER_TICK_FAILED'));},30000);
 for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{stopping=true;clearInterval(timer);if(stopPreview)stopPreview();if(child)child.kill('SIGTERM');});
