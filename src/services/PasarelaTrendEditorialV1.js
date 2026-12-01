@@ -12,7 +12,7 @@ function draftTrendEditorial({opportunities=[],candidates=[],now=Date.now()}={})
  const age=now-Date.parse(x.observedAt);if(!Number.isFinite(age)||age<0||age>86400000)continue;
  const f=formats.find(y=>y.match.test(normalize(x.term)));if(!f||seen.has(f.topic))continue;
  seen.add(f.topic);
- drafts.push({theme:x.term,observedAt:x.observedAt,editorialTopic:f.topic,format:'ORIGINAL_LIFESTYLE_DISCUSSION',headline:f.headline,caption:[f.headline,f.context,f.question].join('\n\n'),storyText:f.headline,visualPrompt:f.visual,evidence:x.signals,views:null,socialViralityConfirmed:false,requiresNewsVerification:false,visualRights:'NOT_ACQUIRED',status:'TEXT_PREVIEW',published:false});
+ drafts.push({theme:x.term,observedAt:x.observedAt,editorialTopic:f.topic,format:'ORIGINAL_LIFESTYLE_DISCUSSION',headline:f.headline,caption:[f.headline,f.context,f.question].join('\n\n'),storyText:f.headline,visualPrompt:f.visual,imageQuery:({'Elegancia clásica':'neutral tailored fashion outfit','Regalos de lujo':'elegant wrapped gift box ribbon','Concursos de belleza':'empty elegant stage spotlight','Moda en escena':'fashion runway empty stage'})[f.topic],evidence:x.signals,views:null,socialViralityConfirmed:false,requiresNewsVerification:false,visualRights:'NOT_ACQUIRED',status:'TEXT_PREVIEW',published:false});
  }
  for(const x of candidates){
  if(!['CORROBORATED_EDITORIAL_TOPIC','RESEARCH_CANDIDATE'].includes(x.status)||!x.signals?.some(s=>s.provider==='TikTok Social MCP'))continue;
@@ -24,7 +24,7 @@ function draftTrendEditorial({opportunities=[],candidates=[],now=Date.now()}={})
  else if(/\b(fashion show|fashion week|red carpet)\b/.test(term))f={topic:'Moda en escena',headline:'¿Qué hace inolvidable una pasarela?',context:'El diseño, la puesta en escena y la expresión personal se combinan para transmitir una propuesta de moda.',question:'¿Qué detalle de un desfile llama primero tu atención?',visual:'Original abstract fashion stage graphic, light and geometric forms; no identifiable people.'};
  if(!f||seen.has(f.topic))continue;
  seen.add(f.topic);
- drafts.push({theme:x.theme,editorialTopic:f.topic,format:'ORIGINAL_LIFESTYLE_DISCUSSION',headline:f.headline,caption:[f.headline,f.context,f.question].join('\n\n'),storyText:f.headline,visualPrompt:f.visual,evidence:x.signals,researchSources:recent.slice(0,5),views:null,socialViralityConfirmed:false,requiresNewsVerification:false,visualRights:'NOT_ACQUIRED',status:'TEXT_PREVIEW',published:false});
+ drafts.push({theme:x.theme,editorialTopic:f.topic,format:'ORIGINAL_LIFESTYLE_DISCUSSION',headline:f.headline,caption:[f.headline,f.context,f.question].join('\n\n'),storyText:f.headline,visualPrompt:f.visual,imageQuery:({'Elegancia clásica':'neutral tailored fashion outfit','Regalos de lujo':'elegant wrapped gift box ribbon','Concursos de belleza':'empty elegant stage spotlight','Moda en escena':'fashion runway empty stage'})[f.topic],evidence:x.signals,researchSources:recent.slice(0,5),views:null,socialViralityConfirmed:false,requiresNewsVerification:false,visualRights:'NOT_ACQUIRED',status:'TEXT_PREVIEW',published:false});
  }
  return {mode:'DRY_RUN',published:false,drafts};
 }
