@@ -26,7 +26,11 @@ async function tick(){
  }
  }finally{busy=false;}
 }
+let stopPreview=null;
+if(process.env.PASARELA_PREVIEW_PASSWORD){
+ try{stopPreview=require('../src/services/PasarelaPrivatePreviewV2').startPrivatePreview();}catch{console.log(JSON.stringify({status:'PRIVATE_PREVIEW_START_FAILED'}));}
+}
 const timer=setInterval(()=>{tick().catch(()=>console.log('VIRAL_WORKER_TICK_FAILED'));},30000);
-for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{stopping=true;clearInterval(timer);if(child)child.kill('SIGTERM');});
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{stopping=true;clearInterval(timer);if(stopPreview)stopPreview();if(child)child.kill('SIGTERM');});
 console.log(JSON.stringify({status:'VIRAL_WORKER_STARTED',discoveryEveryMinutes:30,timezone:'America/Chicago',liveEnabled:process.env.PASARELA_VIRAL_PUBLISH_ENABLED==='yes'&&process.env.PASARELA_LEGACY_DISABLED_CONFIRMED==='yes'}));
 tick().catch(()=>console.log('VIRAL_WORKER_TICK_FAILED'));
