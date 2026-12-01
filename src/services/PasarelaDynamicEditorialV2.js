@@ -4,7 +4,7 @@ const {createHash}=require('node:crypto');
 const normalize=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function windowId(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
- const h=Number(parts.hour);return parts.year+'-'+parts.month+'-'+parts.day+':'+(h<9?9:h<15?15:h<21?21:24);
+ const h=Number(parts.hour);return parts.year+'-'+parts.month+'-'+parts.day+':'+(h<9?9:h<15?15:21);
 }
 function selectSeeds({opportunities=[],candidates=[]},now=Date.now()){
  const seeds=[];
@@ -28,6 +28,7 @@ function validate(raw,seed){
 async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHROPIC_API_KEY,fetcher=fetch,now=new Date()}){
  if(!apiKey||process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED!=='yes')return {status:'DYNAMIC_DISABLED',drafts:[]};
  const seeds=selectSeeds({opportunities,candidates},now.getTime());if(!seeds.length)return {status:'NO_ELIGIBLE_SEEDS',drafts:[]};
+ await pool.query("CREATE TABLE IF NOT EXISTS pasarela_viral_outbox_v1 (key text PRIMARY KEY, theme text NOT NULL, caption text NOT NULL, story bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'PREVIEW', external_id text)");
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_dynamic_attempts_v2 (id text PRIMARY KEY, created_at timestamptz DEFAULT now())");
  const recent=await pool.query("SELECT theme,caption FROM pasarela_viral_outbox_v1 WHERE created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 30");
  const used=new Set(recent.rows.map(r=>normalize(r.theme)));
