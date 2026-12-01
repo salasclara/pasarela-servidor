@@ -4,13 +4,14 @@ const http=require('node:http');
 const {createHash,timingSafeEqual}=require('node:crypto');
 const {Pool}=require('pg');
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='viral-photo-radar-2026-12-01-b';
 const digest=s=>createHash('sha256').update(s).digest();
 function authorized(header,password){
  if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
  try{return timingSafeEqual(digest(Buffer.from(header.slice(6),'base64').toString('utf8')),digest('pasarela:'+password));}catch{return false;}
 }
 function page(rows,diagnostic='',radar='Sin medición registrada'){
- return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pasarela · Vista privada</title><style>body{font:16px system-ui,sans-serif;background:#f5f3f7;color:#23152f;margin:0}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:24px}article{background:white;padding:20px;border-radius:12px;margin:18px 0;border-top:4px solid #e91e8f}small{color:#555}p{white-space:pre-wrap;overflow-wrap:anywhere}.images{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}figure{margin:0}img{width:100%;height:auto;display:block}figcaption{margin-bottom:8px;font-weight:600}@media(max-width:600px){.images{grid-template-columns:1fr}}</style></head><body><main><h1>Pasarela · Vista privada</h1><p>Contenido real almacenado por el motor. Solo lectura. No publica ni genera contenido nuevo.</p><p><strong>Radar YouTube:</strong> '+escape(radar)+'</p><p><strong>Prueba OpenAI:</strong> '+escape(diagnostic)+'</p><p><a href="/">Actualizar</a></p>'+ (rows.length?rows.map(r=>'<article><h2>'+escape(r.theme)+'</h2><small>'+escape(r.created_at?.toISOString?.()||r.created_at)+' UTC · '+escape(r.status)+'</small><p>'+escape(r.caption)+'</p><div class="images">'+(r.has_feed?'<figure><figcaption>Feed</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/feed" alt="Imagen para feed"></figure>':'')+'<figure><figcaption>Historia</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/story" alt="Imagen para historia"></figure></div></article>').join(''):'<p>Todavía no hay piezas almacenadas.</p>')+'</main></body></html>';
+ return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pasarela · Vista privada</title><style>body{font:16px system-ui,sans-serif;background:#f5f3f7;color:#23152f;margin:0}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:24px}article{background:white;padding:20px;border-radius:12px;margin:18px 0;border-top:4px solid #e91e8f}small{color:#555}p{white-space:pre-wrap;overflow-wrap:anywhere}.images{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}figure{margin:0}img{width:100%;height:auto;display:block}figcaption{margin-bottom:8px;font-weight:600}@media(max-width:600px){.images{grid-template-columns:1fr}}</style></head><body><main><h1>Pasarela · Vista privada</h1><small>Versión: '+escape(VERSION)+' · '+escape(String(process.env.RAILWAY_GIT_COMMIT_SHA||'sin SHA').slice(0,12))+'</small><p>Contenido real almacenado por el motor. Solo lectura. No publica ni genera contenido nuevo.</p><p><strong>Radar YouTube:</strong> '+escape(radar)+'</p><p><strong>Prueba OpenAI:</strong> '+escape(diagnostic)+'</p><p><a href="/">Actualizar</a></p>'+ (rows.length?rows.map(r=>'<article><h2>'+escape(r.theme)+'</h2><small>'+escape(r.created_at?.toISOString?.()||r.created_at)+' UTC · '+escape(r.status)+'</small><p>'+escape(r.caption)+'</p><div class="images">'+(r.has_feed?'<figure><figcaption>Feed</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/feed" alt="Imagen para feed"></figure>':'')+'<figure><figcaption>Historia</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/story" alt="Imagen para historia"></figure></div></article>').join(''):'<p>Todavía no hay piezas almacenadas.</p>')+'</main></body></html>';
 }
 function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,connectionString=process.env.TIKTOK_MCP_DATABASE_URL,port=8080}={}){
  if(!Number.isInteger(port)||port<1||port>65535){console.log(JSON.stringify({status:'PRIVATE_PREVIEW_DISABLED'}));return null;}
@@ -35,13 +36,14 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  if(++invalid>30){send(429,'Too many attempts');return;}
  res.setHeader('WWW-Authenticate','Basic realm="Pasarela privada", charset="UTF-8"');send(401,'Acceso privado');return;}
  try{
- if(pathname==='/'){
+ if(pathname==='/'||pathname==='/radar'){
  const q=await getPool().query("SELECT key,theme,caption,status,created_at,feed IS NOT NULL AS has_feed FROM pasarela_viral_outbox_v1 ORDER BY created_at DESC,key LIMIT 8");
  let diagnostic=process.env.OPENAI_API_KEY?'Clave configurada; sin intento registrado':'Clave no configurada';
  if(q.rows.some(r=>r.theme==='PRUEBA PRIVADA · Imagen OpenAI'))diagnostic='Imagen generada correctamente';
  else {try{const a=await getPool().query("SELECT result FROM pasarela_ai_sample_attempts_v3 ORDER BY created_at DESC LIMIT 1");if(a.rows[0])diagnostic=a.rows[0].result;}catch{diagnostic=process.env.OPENAI_API_KEY?'Diagnóstico aún no disponible':'Clave no configurada';}}
  let radar=process.env.YOUTUBE_API_KEY?'Clave configurada; sin medición registrada':'Falta YOUTUBE_API_KEY';
  try{const r=(await getPool().query('SELECT status,measured_count,above_threshold,qualified_count,observed_at FROM pasarela_measured_health_v1 WHERE id=1')).rows[0];if(r)radar=[r.status,'Videos medidos: '+(r.measured_count??'—'),'Con 100.000 vistas: '+(r.above_threshold??'—'),'Con crecimiento comprobado: '+(r.qualified_count??'—'),'Última medición: '+(r.observed_at?.toISOString?.()||r.observed_at)].join('\n');}catch{}
+ if(pathname==='/radar'){send(200,VERSION+'\n'+radar);return;}
  send(200,page(q.rows,diagnostic,radar),'text/html; charset=utf-8');return;
  }
  const match=/^\/image\/([a-f0-9]{64})\/(feed|story)$/.exec(pathname);
@@ -51,7 +53,7 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  });
  server.requestTimeout=15000;server.headersTimeout=10000;server.maxConnections=20;
  server.on('error',()=>console.log(JSON.stringify({status:'PRIVATE_PREVIEW_LISTEN_FAILED'})));
- server.listen(port,'0.0.0.0',()=>console.log(JSON.stringify({status:'PRIVATE_PREVIEW_READY',port})));
+ server.listen(port,'0.0.0.0',()=>console.log(JSON.stringify({status:'PRIVATE_PREVIEW_READY',port,version:VERSION,commit:String(process.env.RAILWAY_GIT_COMMIT_SHA||'').slice(0,12)})));
  return ()=>{server.close();if(pool)pool.end().catch(()=>{});};
 }
 module.exports={authorized,page,startPrivatePreview};
