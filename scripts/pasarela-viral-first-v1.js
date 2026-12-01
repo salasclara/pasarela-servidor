@@ -16,6 +16,20 @@ async function fetchText(url){
  throw Error('REDIRECT_BLOCKED');
 }
 async function main(){
+ const editorial={drafts:[]};
+ let dynamicStatus='DYNAMIC_DISABLED';
+ let measured={status:'DATABASE_REQUIRED',seeds:[]};
+ if(process.env.TIKTOK_MCP_DATABASE_URL){
+ const {Pool}=require('pg');const pool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+ try{
+ await pool.query("CREATE TABLE IF NOT EXISTS pasarela_measured_health_v1 (id integer PRIMARY KEY CHECK(id=1),status text NOT NULL,measured_count integer,above_threshold integer,qualified_count integer,observed_at timestamptz NOT NULL DEFAULT now())");
+ try{measured=await require('../src/services/PasarelaMeasuredViralV1').discoverMeasured({pool});}catch{measured={status:'MEASURED_DISCOVERY_FAILED',seeds:[]};}
+ if(measured.status!=='ALREADY_OBSERVED')await pool.query("INSERT INTO pasarela_measured_health_v1(id,status,measured_count,above_threshold,qualified_count,observed_at) VALUES(1,$1,$2,$3,$4,now()) ON CONFLICT(id) DO UPDATE SET status=EXCLUDED.status,measured_count=EXCLUDED.measured_count,above_threshold=EXCLUDED.above_threshold,qualified_count=EXCLUDED.qualified_count,observed_at=EXCLUDED.observed_at",[measured.status,measured.measuredCount??null,measured.aboveThreshold??null,measured.seeds.length]);
+ console.log(JSON.stringify({status:'MEASURED_RADAR',result:measured.status,measuredCount:measured.measuredCount??null,qualifiedCount:measured.seeds.length}));
+ if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
+ }catch{dynamicStatus='DYNAMIC_GENERATION_FAILED';}finally{await pool.end();}
+ }
+
  const {classifyTikTok}=require('../src/services/TikTokTrendEvidenceV1');
  let tiktok={status:'NOT_CONFIGURED',published:false,opportunities:[],exploratory:[]};
  if(process.env.TIKTOK_MCP_BOOTSTRAP&&process.env.TIKTOK_MCP_DATABASE_URL&&process.env.TIKTOK_MCP_ENABLED==='yes'){
@@ -29,13 +43,6 @@ async function main(){
  finally{await pool.end();}
  }else if(process.env.TIKTOK_MCP_BOOTSTRAP){tiktok.status='WAITING_FOR_PRIVATE_DATABASE_AND_ENABLE_FLAG';}
  const result=await discover({fetchText,externalThemes:tiktok.opportunities,exploratoryThemes:tiktok.exploratory});
- const {draftTrendEditorial}=require('../src/services/PasarelaTrendEditorialV1');
- const editorial={drafts:[]};
- let dynamicStatus='DYNAMIC_DISABLED';
- if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'&&process.env.TIKTOK_MCP_DATABASE_URL){
- const {Pool}=require('pg');const pool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
- try{const {generate}=require('../src/services/PasarelaDynamicEditorialV2');const {discoverMeasured}=require('../src/services/PasarelaMeasuredViralV1');const measured=await discoverMeasured({pool});console.log(JSON.stringify({status:'MEASURED_RADAR',result:measured.status,count:measured.seeds.length}));const dynamic=await generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}catch{dynamicStatus='DYNAMIC_GENERATION_FAILED';}finally{await pool.end();}
- }
  console.log(JSON.stringify({status:'EDITORIAL_V2',dynamicStatus}));
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
  let preview;
@@ -51,6 +58,6 @@ async function main(){
  const pool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
  try{const {stage}=require('../src/services/PasarelaViralOutboxV1');outbox={status:'OK',items:await stage(pool,preview)};const {planNext}=require('../src/services/PasarelaViralPublishPlanV1');outbox.publishPlan=await planNext(pool,{pageId:process.env.FACEBOOK_PAGE_ID});}catch{outbox={status:'OUTBOX_FAILED',items:[]};}finally{await pool.end();}
  }
- console.log(JSON.stringify({...result,tiktok,editorial,production,outbox},null,2));
+ console.log(JSON.stringify({status:'DISCOVERY_SUMMARY',tiktokStatus:tiktok.status,googleCandidates:result.candidates.length,measuredStatus:measured.status,dynamicStatus,prepared:production.items.length,outboxStatus:outbox.status,planStatus:outbox.publishPlan?.status}));
 }
 main().catch(()=>{console.log(JSON.stringify({mode:'READ_ONLY',published:false,error:'DISCOVERY_FAILED'}));process.exitCode=1;});

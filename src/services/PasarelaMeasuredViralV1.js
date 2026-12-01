@@ -21,13 +21,13 @@ async function discoverMeasured({pool,apiKey=process.env.YOUTUBE_API_KEY,fetcher
  const q=queries[Number(window)%queries.length];
  const search=await get('search',{part:'snippet',type:'video',q,order:'viewCount',publishedAfter:new Date(now.getTime()-172800000).toISOString(),maxResults:'25'});
  const ids=(search.items||[]).map(i=>i.id?.videoId).filter(i=>/^[\w-]{11}$/.test(i||''));
- if(!ids.length)return {status:'NO_VIDEO_RESULTS',seeds:[]};
+ if(!ids.length)return {status:'NO_VIDEO_RESULTS',seeds:[],measuredCount:0};
  const data=await get('videos',{part:'snippet,statistics',id:ids.join(',')});
  const items=(data.items||[]).filter(v=>/\b(fashion|moda|outfit|makeup|maquillaje|beauty|belleza|red carpet|alfombra roja|miss universe|miss universo|runway|pasarela|vestido|dress|couture)\b/i.test(v.snippet?.title||''));
  const prior=await pool.query('SELECT id,views,engagement,observed_at FROM pasarela_measured_snapshots_v1 WHERE id=ANY($1::text[])',[items.map(v=>v.id)]);
  const seeds=selectMeasured(items,new Map(prior.rows.map(r=>[r.id,r])),now);
  for(const v of items){const views=count(v.statistics?.viewCount),likes=count(v.statistics?.likeCount),comments=count(v.statistics?.commentCount);if(views===null||likes===null||comments===null)continue;await pool.query('INSERT INTO pasarela_measured_snapshots_v1(id,views,engagement,observed_at) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET views=EXCLUDED.views,engagement=EXCLUDED.engagement,observed_at=EXCLUDED.observed_at WHERE pasarela_measured_snapshots_v1.observed_at<EXCLUDED.observed_at',[v.id,views,likes+comments,now]);}
- return {status:seeds.length?'MEASURED_READY':'WAITING_FOR_MEASURED_GROWTH',seeds};
+ return {status:seeds.length?'MEASURED_READY':'WAITING_FOR_MEASURED_GROWTH',seeds,measuredCount:items.filter(v=>count(v.statistics?.viewCount)!==null&&count(v.statistics?.likeCount)!==null&&count(v.statistics?.commentCount)!==null).length,aboveThreshold:items.filter(v=>count(v.statistics?.viewCount)>=100000).length};
  }catch(e){return {status:/^YOUTUBE_HTTP_\d{3}$/.test(e.message)?e.message:'MEASURED_DISCOVERY_FAILED',seeds:[]};}
 }
 module.exports={selectMeasured,discoverMeasured};
