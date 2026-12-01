@@ -1,6 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
-const KEY=createHash('sha256').update('pasarela:private-ai-sample:v3').digest('hex');
+const KEY=createHash('sha256').update('pasarela:private-ai-sample:v4-single-retry').digest('hex');
 async function makeAISample(pool,{apiKey=process.env.OPENAI_API_KEY,fetcher=fetch}={}){
  if(!apiKey)return {status:'AI_SAMPLE_NOT_CONFIGURED'};
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_viral_outbox_v1 (key text PRIMARY KEY, theme text NOT NULL, caption text NOT NULL, story bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'PREVIEW', external_id text)");
@@ -12,9 +12,9 @@ async function makeAISample(pool,{apiKey=process.env.OPENAI_API_KEY,fetcher=fetc
  const reserved=await pool.query("INSERT INTO pasarela_ai_sample_attempts_v3(id,result) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING id",[KEY]);
  if(!reserved.rowCount)return {status:'AI_SAMPLE_ALREADY_ATTEMPTED'};
  try{
- const model='gpt-image-2.6-flare';
+ const model='gpt-image-2.5-sunburst';
  const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(180000),headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json'},body:JSON.stringify({model,n:1,size:'1024x1536',quality:'medium',output_format:'png',prompt:'Original premium international fashion magazine editorial photograph, a fictional adult woman wearing a beautifully tailored beige suit and ivory top, elegant minimalist accessories, refined outdoor European cafe, sophisticated natural warm light. Show face and complete outfit clearly, three-quarter composition, realistic textiles, tasteful photography, leave bottom third visually quiet for a headline overlay. No text, logos, trademarks or watermarks. Portrait composition.'})});
- if(!res.ok)return await setResult('AI_SAMPLE_HTTP_'+res.status);
+ if(!res.ok){let code='';try{const e=await res.json();const v=e.error?.code;if(typeof v==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(v))code='_'+v;}catch{}return await setResult('AI_SAMPLE_HTTP_'+res.status+code);}
  const data=await res.json();const b64=data.data?.[0]?.b64_json;if(typeof b64!=='string'||b64.length>28000000)throw Error('INVALID_IMAGE');
  const bytes=Buffer.from(b64,'base64');if(bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('INVALID_PNG');
  const {createCanvas,loadImage}=require('@napi-rs/canvas');const image=await loadImage(bytes);if(!image.width||!image.height||image.width*image.height>40000000)throw Error('INVALID_DIMENSIONS');
