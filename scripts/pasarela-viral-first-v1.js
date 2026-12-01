@@ -39,9 +39,9 @@ async function main(){
  console.log(JSON.stringify({status:'EDITORIAL_V2',dynamicStatus}));
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
  let preview;
- if(process.env.PEXELS_API_KEY&&process.env.TIKTOK_MCP_DATABASE_URL&&process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'){
+ if(process.env.PEXELS_API_KEY&&process.env.TIKTOK_MCP_DATABASE_URL){
  const {Pool}=require('pg');const photoPool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
- try{const {renderEditorialPhoto}=require('../src/services/PasarelaEditorialPhotoV2');preview=await prepareTrendPreview(editorial,{photoRenderer:draft=>renderEditorialPhoto(draft,{pool:photoPool})});}finally{await photoPool.end();}
+ try{const {renderEditorialPhoto}=require('../src/services/PasarelaEditorialPhotoV2');preview=await prepareTrendPreview(editorial,{photoRenderer:draft=>renderEditorialPhoto(draft,{pool:photoPool}),skipKey:async key=>{const q=await photoPool.query("SELECT key FROM pasarela_viral_outbox_v1 WHERE key=$1 AND (status<>'PREVIEW' OR feed IS NOT NULL)",[key]);return !!q.rowCount;}});}finally{await photoPool.end();}
  }else preview=await prepareTrendPreview(editorial);
  console.log(JSON.stringify({status:'VISUAL_V2',photos:preview.items.filter(i=>i.feed.rights==='PEXELS_ILLUSTRATIVE_LICENSE').length,graphics:preview.items.filter(i=>i.feed.rights==='ORIGINAL_BRANDED_GRAPHIC').length,dynamicStatus}));
  const production={...preview,items:preview.items.map(({story,feed,...item})=>({...item,feed:{mimeType:feed.mimeType,width:feed.width,height:feed.height,rights:feed.rights,bytes:feed.buffer.length},story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
