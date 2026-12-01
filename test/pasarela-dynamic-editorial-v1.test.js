@@ -1,9 +1,9 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {windowId,selectSeeds,validate}=require('../src/services/PasarelaDynamicEditorialV2');
-test('three persistent Dallas generation windows',()=>{
- const dates=['2026-12-01T12:00:00Z','2026-12-01T16:00:00Z','2026-12-01T23:00:00Z','2026-12-02T04:00:00Z'];
- assert.deepEqual(dates.map(s=>windowId(new Date(s))),['2026-12-01:9','2026-12-01:15','2026-12-01:21','2026-12-01:21']);
+test('five persistent Dallas generation windows',()=>{
+ const dates=['2026-12-01T12:00:00Z','2026-12-01T16:00:00Z','2026-12-01T19:00:00Z','2026-12-01T23:00:00Z','2026-12-02T01:00:00Z','2026-12-02T04:00:00Z'];
+ assert.deepEqual(dates.map(s=>windowId(new Date(s))),['2026-12-01:9','2026-12-01:12','2026-12-01:15','2026-12-01:18','2026-12-01:21','2026-12-01:21']);
 });
 test('only recent eligible trends, not exploratory keywords',()=>{
  const now=Date.parse('2026-12-01T12:00:00Z'),x={brand:'pasarela',priority:'RESEARCH_NOW',observedAt:new Date(now).toISOString(),term:'winter style',signals:[{provider:'TikTok Social MCP',evidence:'GENERAL_TREND_LIST'}]};
