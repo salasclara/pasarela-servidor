@@ -16,6 +16,10 @@ async function fetchText(url){
  throw Error('REDIRECT_BLOCKED');
 }
 async function main(){
+ if(process.env.PEXELS_API_KEY&&process.env.TIKTOK_MCP_DATABASE_URL&&process.env.PASARELA_PREVIEW_PASSWORD){
+ const {Pool}=require('pg');const samplePool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+ try{const {makeSample}=require('../src/services/PasarelaVisualSampleV2');console.log(JSON.stringify(await makeSample(samplePool)));}catch{console.log(JSON.stringify({status:'VISUAL_SAMPLE_FAILED'}));}finally{await samplePool.end();}
+ }
  const {classifyTikTok}=require('../src/services/TikTokTrendEvidenceV1');
  let tiktok={status:'NOT_CONFIGURED',published:false,opportunities:[],exploratory:[]};
  if(process.env.TIKTOK_MCP_BOOTSTRAP&&process.env.TIKTOK_MCP_DATABASE_URL&&process.env.TIKTOK_MCP_ENABLED==='yes'){
