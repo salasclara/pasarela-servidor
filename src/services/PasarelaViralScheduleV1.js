@@ -3,8 +3,8 @@
 function currentSlot(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
  const hour=Number(parts.hour),minute=Number(parts.minute);
- if(![9,15,21].includes(hour)||minute>=15)return null;
- return {id:parts.year+'-'+parts.month+'-'+parts.day+':'+hour,hour,format:hour===15?'feed_text':'feed_photo'};
+ if(![9,12,15,18,21].includes(hour)||minute>=15)return null;
+ return {id:parts.year+'-'+parts.month+'-'+parts.day+':'+hour,hour,format:[15,18].includes(hour)?'feed_text':'feed_photo'};
 }
 async function runSlot({pool,now=new Date(),enabled=false,legacyDisabled=false,pageId,token,publish}){
  const slot=currentSlot(now);
