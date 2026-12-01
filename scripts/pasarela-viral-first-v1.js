@@ -31,6 +31,12 @@ async function main(){
  const result=await discover({fetchText,externalThemes:tiktok.opportunities,exploratoryThemes:tiktok.exploratory});
  const {draftTrendEditorial}=require('../src/services/PasarelaTrendEditorialV1');
  const editorial=draftTrendEditorial({opportunities:tiktok.opportunities,candidates:result.candidates});
+ let dynamicStatus='DYNAMIC_DISABLED';
+ if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'&&process.env.TIKTOK_MCP_DATABASE_URL){
+ const {Pool}=require('pg');const pool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
+ try{const {generate}=require('../src/services/PasarelaDynamicEditorialV2');const dynamic=await generate({pool,opportunities:tiktok.opportunities,candidates:result.candidates});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}catch{dynamicStatus='DYNAMIC_GENERATION_FAILED';}finally{await pool.end();}
+ }
+ console.log(JSON.stringify({status:'EDITORIAL_V2',dynamicStatus}));
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
  const preview=await prepareTrendPreview(editorial);
  const production={...preview,items:preview.items.map(({story,feed,...item})=>({...item,feed:{mimeType:feed.mimeType,width:feed.width,height:feed.height,rights:feed.rights,bytes:feed.buffer.length},story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
