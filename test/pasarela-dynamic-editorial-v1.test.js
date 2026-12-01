@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {windowId,selectSeeds,validate}=require('../src/services/PasarelaDynamicEditorialV2');
+const {windowId,selectSeeds,validate,similarCaption}=require('../src/services/PasarelaDynamicEditorialV2');
 test('five persistent Dallas generation windows',()=>{
  const dates=['2026-12-01T12:00:00Z','2026-12-01T16:00:00Z','2026-12-01T19:00:00Z','2026-12-01T23:00:00Z','2026-12-02T01:00:00Z','2026-12-02T04:00:00Z'];
  assert.deepEqual(dates.map(s=>windowId(new Date(s))),['2026-12-01:9','2026-12-01:12','2026-12-01:15','2026-12-01:18','2026-12-01:21','2026-12-01:21']);
@@ -15,3 +15,6 @@ test('valid original copy gets stable content key, invalid data rejected',()=>{
  assert.equal(a.contentKey,b.contentKey);assert.equal(a.published,false);
  assert.throws(()=>validate({...raw,context:'100 millones de vistas'},{theme:'winter fashion'}));
 });
+
+test('measured Google search candidates require recent independent sources',()=>{const now=Date.parse('2026-12-01T12:00:00Z');const c={theme:'winter fashion',status:'RESEARCH_CANDIDATE',searchTrafficLowerBound:1000,articles:[{source:'A',title:'Winter fashion A',publishedAt:new Date(now).toISOString()},{source:'B',title:'Winter fashion B',publishedAt:new Date(now).toISOString()}]};assert.equal(selectSeeds({candidates:[c]},now).length,1);assert.equal(selectSeeds({candidates:[{...c,articles:c.articles.slice(0,1)}]},now).length,0);});
+test('similar captions are rejected even with minor changes',()=>{assert.ok(similarCaption('Combina prendas neutras con accesorios discretos para lograr elegancia clásica','Combina prendas neutras con accesorios discretos para lograr elegancia clásica hoy'));assert.ok(!similarCaption('Combina prendas neutras con accesorios discretos','Descubre maquillaje luminoso para invierno'));});
