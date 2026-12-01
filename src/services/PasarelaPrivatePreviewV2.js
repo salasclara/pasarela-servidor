@@ -1,0 +1,48 @@
+'use strict';
+// Private, read-only view of actual outbox items. No publishing or generation endpoints.
+const http=require('node:http');
+const {createHash,timingSafeEqual}=require('node:crypto');
+const {Pool}=require('pg');
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const digest=s=>createHash('sha256').update(s).digest();
+function authorized(header,password){
+ if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
+ try{return timingSafeEqual(digest(Buffer.from(header.slice(6),'base64').toString('utf8')),digest('pasarela:'+password));}catch{return false;}
+}
+function page(rows){
+ return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pasarela · Vista privada</title><style>body{font:16px system-ui,sans-serif;background:#f5f3f7;color:#23152f;margin:0}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:24px}article{background:white;padding:20px;border-radius:12px;margin:18px 0;border-top:4px solid #e91e8f}small{color:#555}p{white-space:pre-wrap;overflow-wrap:anywhere}.images{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}figure{margin:0}img{width:100%;height:auto;display:block}figcaption{margin-bottom:8px;font-weight:600}@media(max-width:600px){.images{grid-template-columns:1fr}}</style></head><body><main><h1>Pasarela · Vista privada</h1><p>Contenido real almacenado por el motor. Solo lectura. No publica ni genera contenido nuevo.</p><p><a href="/">Actualizar</a></p>'+ (rows.length?rows.map(r=>'<article><h2>'+escape(r.theme)+'</h2><small>'+escape(r.created_at?.toISOString?.()||r.created_at)+' UTC · '+escape(r.status)+'</small><p>'+escape(r.caption)+'</p><div class="images">'+(r.has_feed?'<figure><figcaption>Feed</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/feed" alt="Imagen para feed"></figure>':'')+'<figure><figcaption>Historia</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/story" alt="Imagen para historia"></figure></div></article>').join(''):'<p>Todavía no hay piezas almacenadas.</p>')+'</main></body></html>';
+}
+function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,connectionString=process.env.TIKTOK_MCP_DATABASE_URL,port=Number(process.env.PORT||8080)}={}){
+ if(!password||password.length<32||!connectionString||!Number.isInteger(port)||port<1||port>65535){console.log(JSON.stringify({status:'PRIVATE_PREVIEW_DISABLED'}));return null;}
+ const pool=new Pool({connectionString,max:2,connectionTimeoutMillis:5000,statement_timeout:8000,options:'-c default_transaction_read_only=on'});
+ pool.on('error',()=>console.log(JSON.stringify({status:'PRIVATE_PREVIEW_DB_ERROR'})));
+ let invalid=0,windowStart=Date.now();
+ const server=http.createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store, private');
+ res.setHeader('X-Content-Type-Options','nosniff');
+ res.setHeader('X-Frame-Options','DENY');
+ res.setHeader('Referrer-Policy','no-referrer');
+ res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
+ res.setHeader('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+ const send=(code,body,type='text/plain; charset=utf-8')=>{res.writeHead(code,{'Content-Type':type});res.end(body);};
+ if(req.method!=='GET'){send(405,'Method not allowed');return;}
+ if(Date.now()-windowStart>=60000){windowStart=Date.now();invalid=0;}
+ if(!authorized(req.headers.authorization,password)){
+ if(++invalid>30){send(429,'Too many attempts');return;}
+ res.setHeader('WWW-Authenticate','Basic realm="Pasarela privada", charset="UTF-8"');send(401,'Acceso privado');return;}
+ try{
+ if(req.url==='/'){
+ const q=await pool.query("SELECT key,theme,caption,status,created_at,feed IS NOT NULL AS has_feed FROM pasarela_viral_outbox_v1 ORDER BY created_at DESC,key LIMIT 8");
+ send(200,page(q.rows),'text/html; charset=utf-8');return;
+ }
+ const match=/^\/image\/([a-f0-9]{64})\/(feed|story)$/.exec(req.url||'');
+ if(match){const q=await pool.query('SELECT '+(match[2]==='feed'?'feed':'story')+' AS image FROM pasarela_viral_outbox_v1 WHERE key=$1',[match[1]]);const b=q.rows[0]?.image;if(!Buffer.isBuffer(b)||b.length>20000000||b.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'){send(404,'Imagen no disponible');return;}send(200,b,'image/png');return;}
+ send(404,'No encontrado');
+ }catch{send(503,'Vista previa temporalmente no disponible');}
+ });
+ server.requestTimeout=15000;server.headersTimeout=10000;server.maxConnections=20;
+ server.on('error',()=>console.log(JSON.stringify({status:'PRIVATE_PREVIEW_LISTEN_FAILED'})));
+ server.listen(port,'0.0.0.0',()=>console.log(JSON.stringify({status:'PRIVATE_PREVIEW_READY',port})));
+ return ()=>{server.close();pool.end().catch(()=>{});};
+}
+module.exports={authorized,page,startPrivatePreview};
