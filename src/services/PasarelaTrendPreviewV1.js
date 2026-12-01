@@ -11,7 +11,7 @@ async function prepareTrendPreview(editorial,{render=renderStoryPng}={}){
  const {renderPhotoVariants}=require('./PasarelaPhotoVariantsV1');
  const variants=await renderPhotoVariants(buffer,{approved:true,kind:'owned',evidence:'Locally rendered original Pasarela typography graphic'});
  const feed=variants.feed;
- const key=createHash('sha256').update('pasarela:'+draft.editorialTopic).digest('hex');
+ const key=draft.contentKey||createHash('sha256').update('pasarela:'+draft.editorialTopic).digest('hex');
  items.push({key,theme:draft.theme,caption:draft.caption,storyText:draft.storyText,feed:{buffer:feed,mimeType:'image/png',width:1080,height:1350,rights:'ORIGINAL_BRANDED_GRAPHIC'},story:{buffer,mimeType:'image/png',width:1080,height:1920,rights:'ORIGINAL_BRANDED_GRAPHIC'},status:'PREVIEW_READY',published:false});
  }
  return {mode:'DRY_RUN',published:false,items};
