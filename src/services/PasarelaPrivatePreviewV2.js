@@ -27,18 +27,19 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  res.setHeader('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
  const send=(code,body,type='text/plain; charset=utf-8')=>{res.writeHead(code,{'Content-Type':type});res.end(body);};
  if(req.method!=='GET'){send(405,'Method not allowed');return;}
- if(req.url==='/healthz'){send(200,'OK');return;}
+ const pathname=(req.url||'').split('?')[0];
+ if(pathname==='/healthz'){send(200,'OK');return;}
  if(!configured){send(503,'Vista privada no configurada');return;}
  if(Date.now()-windowStart>=60000){windowStart=Date.now();invalid=0;}
  if(!authorized(req.headers.authorization,password)){
  if(++invalid>30){send(429,'Too many attempts');return;}
  res.setHeader('WWW-Authenticate','Basic realm="Pasarela privada", charset="UTF-8"');send(401,'Acceso privado');return;}
  try{
- if(req.url==='/'){
+ if(pathname==='/'){
  const q=await getPool().query("SELECT key,theme,caption,status,created_at,feed IS NOT NULL AS has_feed FROM pasarela_viral_outbox_v1 ORDER BY created_at DESC,key LIMIT 8");
  send(200,page(q.rows),'text/html; charset=utf-8');return;
  }
- const match=/^\/image\/([a-f0-9]{64})\/(feed|story)$/.exec(req.url||'');
+ const match=/^\/image\/([a-f0-9]{64})\/(feed|story)$/.exec(pathname);
  if(match){const q=await getPool().query('SELECT '+(match[2]==='feed'?'feed':'story')+' AS image FROM pasarela_viral_outbox_v1 WHERE key=$1',[match[1]]);const b=q.rows[0]?.image;if(!Buffer.isBuffer(b)||b.length>20000000||b.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'){send(404,'Imagen no disponible');return;}send(200,b,'image/png');return;}
  send(404,'No encontrado');
  }catch{send(503,'Vista previa temporalmente no disponible');}
