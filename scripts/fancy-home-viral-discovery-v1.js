@@ -109,6 +109,8 @@ async function runFancyHomeDiscovery({
       if (!selected.visual) return { ...summary, status: selected.status, draft: proposal.draft, draftSaved: false, visual: null };
       proposal.visual = selected.visual;
     }
+    if (env.FANCY_HOME_SAVE_REVIEW === 'yes' && env.FANCY_HOME_REVIEW_PUBLIC_CONFIRM !== 'GUARDAR-EN-RAMA-GITHUB-PUBLICA')
+      throw Error('FANCY_HOME_REVIEW_PUBLIC_CONFIRM must acknowledge public review-branch visibility');
     if (env.FANCY_HOME_SAVE_REVIEW !== 'yes')
       return { ...summary, draft: proposal?.draft || null, visual: proposal?.visual ? { ...proposal.visual, imageBase64: undefined } : null, draftSaved: false };
     if (!env.FANCY_EDITORIAL_GITHUB_TOKEN) throw Error('FANCY_EDITORIAL_GITHUB_TOKEN required to save review draft');
@@ -126,7 +128,7 @@ if (require.main === module) {
     .catch(error => {
       const message = String(error?.message || '');
       console.log(JSON.stringify({ status: 'FANCY_HOME_DISCOVERY_FAILED', published: false,
-        reason: /^(HTTP_\d{3}|REDIRECT_BLOCKED|RESPONSE_TOO_LARGE|TIKTOK_MCP_DATABASE_URL required|FANCY_EDITORIAL_GITHUB_TOKEN required|ANTHROPIC_API_KEY required|PEXELS_API_KEY required)/.test(message) ? message : 'NETWORK_OR_CONFIGURATION_ERROR' }));
+        reason: /^(HTTP_\d{3}|REDIRECT_BLOCKED|RESPONSE_TOO_LARGE|TIKTOK_MCP_DATABASE_URL required|FANCY_EDITORIAL_GITHUB_TOKEN required|ANTHROPIC_API_KEY required|PEXELS_API_KEY required|FANCY_HOME_REVIEW_PUBLIC_CONFIRM)/.test(message) ? message : 'NETWORK_OR_CONFIGURATION_ERROR' }));
       process.exitCode = 1;
     });
 }
