@@ -12,7 +12,7 @@ function artBrief(draft){
 function evaluate(raw){
  if(!raw||raw.matchesTheme!==true||raw.editorialQuality!==true||raw.noCriticalDefects!==true)return null;
  let score=0;for(const [k,max] of Object.entries(MAX)){const n=raw[k];if(!Number.isInteger(n)||n<0||n>max)return null;score+=n;}
- if(score<85||raw.match<22||raw.editorial<22)return null;
+ if(score<85||raw.match<22||raw.editorial<22||raw.realism<8)return null;
  return {kind:'AI_EDITORIAL_V1',approved:true,score,criteria:Object.fromEntries(Object.keys(MAX).map(k=>[k,raw[k]])),model:MODEL};
 }
 async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=new Date()}={}){
@@ -25,7 +25,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  const set=async status=>{await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET status=$2 WHERE day=$1',[day,status]);console.log(JSON.stringify({status}));};
  try{
  const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(180000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'png',prompt:artBrief(draft)})});
- if(!res.ok){await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status);return null;}
+ if(!res.ok){let code='';try{const e=await res.json();if(typeof e.error?.code==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(e.error.code))code='_'+e.error.code;}catch{}await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status+code);return null;}
  const data=await res.json(),b64=data.data?.[0]?.b64_json;
  if(typeof b64!=='string'||b64.length>24000000)throw Error('INVALID_IMAGE');
  const bytes=Buffer.from(b64,'base64');
