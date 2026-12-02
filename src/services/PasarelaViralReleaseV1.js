@@ -5,7 +5,7 @@ const PAGE='160291140702239';
 // Only remove internal discovery links and Pexels photo URLs from the outgoing caption.
 // Preserve the full stored caption, photo credit, evidence, and any other source links.
 function publicCaption(caption){
- return String(caption).split(/\r?\n/).filter(line=>!/^Tema de actualidad detectado en:\s+https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}\s*$/.test(line.trim())).map(line=>line.replace(/^(Foto ilustrativa: .+? \/ Pexels)\s+—\s+https:\/\/www\.pexels\.com\/photo\/[^\s]+\s*$/, '$1')).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+ return String(caption).split(/\r?\n/).filter(line=>!/^Tema de actualidad detectado en:\s+https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}\s*$/.test(line.trim())).map(line=>line.trim()==='Imagen editorial ilustrativa generada con IA'?'Imagen editorial creada con IA':line.replace(/^(Foto ilustrativa: .+? \/ Pexels)\s+—\s+https:\/\/www\.pexels\.com\/photo\/[^\s]+\s*$/, '$1')).join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 async function publishOne({pool,key,format,token,pageId,enabled,fetcher=fetch}){
  if(enabled!==true||String(pageId)!==PAGE||!token||! /^[a-f0-9]{64}$/.test(key||'')||format!=='feed_photo')throw Error('RELEASE_NOT_AUTHORIZED');

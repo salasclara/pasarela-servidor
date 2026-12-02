@@ -17,6 +17,6 @@ async function refreshApprovedLayout({pool,env=process.env,decode=decodeEditoria
  const feed=render(photo,HEADLINE,1080,1350),story=render(photo,HEADLINE,1080,1920);
  const caption=HEADLINE+'\n\n'+CREDIT+'\n\nEvaluación automática Claude: '+e.score+'/100. Diseño '+VERSION+'. Prueba privada, no autorizada para publicación.';
  const update=await pool.query("UPDATE pasarela_viral_outbox_v1 SET caption=$2,feed=$3,story=$4 WHERE key=$1 AND status='VISUAL_TEST' RETURNING key",[KEY,caption,feed,story]);
- return {status:update.rowCount?'LAYOUT_V2_READY_'+e.score:'LAYOUT_TEST_ROW_NOT_FOUND'};
+ return {status:update.rowCount?'LAYOUT_V3_READY_'+e.score:'LAYOUT_TEST_ROW_NOT_FOUND'};
 }
 module.exports={refreshApprovedLayout};

@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createCanvas,loadImage}=require('@napi-rs/canvas');
-const {layoutGeometry,composeEditorialLayout}=require('../src/services/PasarelaEditorialLayoutV2');
+const {layoutGeometry,composeEditorialLayout,visualDisclosure}=require('../src/services/PasarelaEditorialLayoutV2');
 const {refreshApprovedLayout}=require('../src/services/PasarelaLayoutRefreshV2');
 test('photo is entirely contained in disjoint safe zones in both formats',()=>{
  for(const h of [1350,1920])for(const [iw,ih] of [[1024,1536],[1536,1024],[1024,1024]]){
@@ -25,11 +25,18 @@ test('local refresh writes only the private sample and uses matching stored appr
  const e={approved:true,kind:'AI_EDITORIAL_V1',score:93,imageSha256:require('node:crypto').createHash('sha256').update(raw).digest('hex')};const queries=[];
  const pool={query:async(sql,args)=>{queries.push({sql,args});if(sql.startsWith('SELECT s.'))return {rows:[{raw_image:raw,review_evidence:e}]};if(sql.startsWith('SELECT caption'))return {rows:[{caption:'Old design'}]};return {rowCount:1};}};
  const result=await refreshApprovedLayout({pool,env:{},decode:async()=>image});
- assert.equal(result.status,'LAYOUT_V2_READY_93');assert.ok(queries.at(-1).sql.includes("status='VISUAL_TEST'"));assert.match(queries.at(-1).args[1],/MAGAZINE_LAYOUT_V2/);
+ assert.equal(result.status,'LAYOUT_V3_READY_93');assert.ok(queries.at(-1).sql.includes("status='VISUAL_TEST'"));assert.match(queries.at(-1).args[1],/MAGAZINE_LAYOUT_V3/);
 });
 
 test('long editorial headlines fit the dedicated text zone without cropping the photograph',()=>{
  const image=createCanvas(1024,1536);
  const headline='El movimiento como elemento de diseño: cómo las telas fluidas transforman una silueta de verano';
  for(const h of [1350,1920])assert.equal(composeEditorialLayout({image},headline,1080,h).readUInt32BE(20),h);
+});
+
+test('disclosure is off the feed image and remains visible in stories',()=>{
+ assert.equal(visualDisclosure(1350),'');
+ assert.equal(visualDisclosure(1920),'Imagen generada con IA');
+ const {publicCaption}=require('../src/services/PasarelaViralReleaseV1');
+ assert.equal(publicCaption('Un consejo de moda\n\nImagen editorial ilustrativa generada con IA'),'Un consejo de moda\n\nImagen editorial creada con IA');
 });

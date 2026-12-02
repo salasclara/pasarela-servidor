@@ -1,14 +1,14 @@
 'use strict';
 const {createCanvas}=require('@napi-rs/canvas');
 const {enhanceEditorialCanvas}=require('./PasarelaFashionEnhancementV1');
-const VERSION='MAGAZINE_LAYOUT_V2';
-const CREDIT='Imagen editorial ilustrativa generada con IA';
+const VERSION='MAGAZINE_LAYOUT_V3';
+function visualDisclosure(h){return h===1920?'Imagen generada con IA':'';}
 // Separate photo, brand and text zones. Never crop or overlay any part of the photograph.
 function layoutGeometry(w,h,iw,ih){
  if(w!==1080||![1350,1920].includes(h)||!(iw>0&&ih>0))throw Error('INVALID_LAYOUT_DIMENSIONS');
  const story=h===1920;
  const safeTop=story?232:0,safeBottom=story?250:0;
- const header=story?78:82,footer=story?258:245;
+ const header=story?78:82,footer=story?258:220;
  const photoTop=safeTop+header,photoBottom=h-safeBottom-footer;
  const scale=Math.min(w/iw,(photoBottom-photoTop)/ih);
  const pw=Math.round(iw*scale),ph=Math.round(ih*scale);
@@ -46,15 +46,16 @@ function composeEditorialLayout(photo,headline,w,h){
  ctx.fillStyle='#e91e8f';ctx.fillRect(w/2-96,g.photoTop-9,192,4);
  // Typography has its own dedicated zone below the photo, with no dark gradient.
  ctx.fillStyle=paper;ctx.fillRect(0,g.textTop,w,g.textBottom-g.textTop);
- const available=g.textBottom-g.textTop-65;
+ const disclosure=visualDisclosure(h);
+ const available=g.textBottom-g.textTop-(disclosure?65:35);
  const text=headlineLines(ctx,headline,w-100,4,available),lh=Math.round(text.size*1.12);
  const block=text.lines.length*lh;
  if(block>available)throw Error('HEADLINE_ZONE_OVERFLOW');
  let y=g.textTop+14+(available-block)/2+lh/2;
  ctx.fillStyle=ink;
  for(const line of text.lines){ctx.fillText(line,w/2,y,w-100);y+=lh;}
- ctx.fillStyle='#78b843';ctx.fillRect(w/2-65,g.textBottom-48,130,4);
- ctx.fillStyle=ink;ctx.font='23px sans-serif';ctx.fillText(photo.credit||CREDIT,w/2,g.textBottom-22,w-80);
+ ctx.fillStyle='#78b843';ctx.fillRect(w/2-65,g.textBottom-(disclosure?48:19),130,4);
+ if(disclosure){ctx.fillStyle=ink;ctx.font='24px sans-serif';ctx.fillText(disclosure,w/2,g.textBottom-22,w-80);}
  return canvas.toBuffer('image/png');
 }
-module.exports={composeEditorialLayout,layoutGeometry,VERSION};
+module.exports={composeEditorialLayout,layoutGeometry,VERSION,visualDisclosure};
