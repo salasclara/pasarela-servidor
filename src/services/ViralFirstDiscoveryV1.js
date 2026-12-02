@@ -31,18 +31,29 @@ function qualify(theme,articles){
  const distinct=new Set(articles.map(a=>normalize(a.source)));
  return {theme:theme.term,searchTrafficLowerBound:theme.traffic,signals:theme.signals,articles:articles.slice(0,5),sourceCount:distinct.size,status:distinct.size>=2?'RESEARCH_CANDIDATE':'INSUFFICIENT_CORROBORATION',socialViralityConfirmed:false,published:false};
 }
-async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20,externalThemes=[],exploratoryThemes=[]}){
+async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20,externalThemes=[],exploratoryThemes=[],measuredThemes=[]}){
  const signals=[],diagnostic=[];
  for(const geo of brand.regions){try{const rows=parseTrends(await fetchText('https://trends.google.com/trending/rss?geo='+geo),geo,now);signals.push(...rows);diagnostic.push({provider:'Google Trends',geo,count:rows.length});}catch{diagnostic.push({provider:'Google Trends',geo,status:'unavailable'});}}
  const excluded=brand.id==='pasarela'?/\b(fortnite|videojuegos?|gaming|cupon|coupon|free coffee|dunkin|war|guerra|futbol|football|nba|nfl|cook islands|new york times|dof)\b/:/$a/;
  const googleThemes=selectThemes(signals,maxThemes);
+ const measured=(measuredThemes||[]).filter(x=>{
+  const e=x?.viralEvidence,age=now-Date.parse(e?.observedAt);
+  return typeof x.theme==='string'&&brand.niche.test(x.theme)&&e?.provider==='YouTube Data API'&&
+   /^[\\w-]{11}$/.test(e.id||'')&&Number.isFinite(e.views)&&e.views>=100000&&
+   Number.isFinite(e.viewsGrowth)&&e.viewsGrowth>0&&Number.isFinite(e.engagementGrowth)&&e.engagementGrowth>0&&
+   Number.isFinite(age)&&age>=0&&age<=24*3600000;
+ }).slice(0,5).map(x=>({term:x.theme,traffic:null,signals:[{
+  provider:'YouTube Data API',evidence:'MEASURED_VIDEO_GROWTH',reference:'https://www.youtube.com/watch?v='+x.viralEvidence.id,
+  observedAt:x.viralEvidence.observedAt,views:x.viralEvidence.views,engagement:x.viralEvidence.engagement,
+  viewsGrowth:x.viralEvidence.viewsGrowth,engagementGrowth:x.viralEvidence.engagementGrowth
+ }]}));
  const external=externalThemes.filter(t=>t?.priority==='RESEARCH_NOW'&&t.brand===brand.id&&typeof t.term==='string'&&t.signals?.some(s=>s.provider==='TikTok Social MCP'&&s.evidence==='GENERAL_TREND_LIST')&&Number.isFinite(Date.parse(t.observedAt))&&now-Date.parse(t.observedAt)>=-60000&&now-Date.parse(t.observedAt)<=86400000).slice(0,10).map(t=>({term:t.term,traffic:null,signals:t.signals}));
  const combined=new Map();
- for(const t of [...external,...googleThemes]){const k=normalize(t.term),old=combined.get(k);if(old){old.signals.push(...t.signals);if(t.traffic!==null)old.traffic=Math.max(old.traffic||0,t.traffic);}else combined.set(k,{...t,signals:[...t.signals]});}
+ for(const t of [...external,...measured,...googleThemes]){const k=normalize(t.term),old=combined.get(k);if(old){old.signals.push(...t.signals);if(t.traffic!==null)old.traffic=Math.max(old.traffic||0,t.traffic);}else combined.set(k,{...t,signals:[...t.signals]});}
  const exploratory=exploratoryThemes.filter(t=>t?.brand===brand.id&&t.priority==='EXPLORATORY_ONLY'&&typeof t.term==='string'&&t.signals?.some(s=>s.evidence==='RELATED_KEYWORD'&&s.provider==='TikTok Social MCP')&&Number.isFinite(Date.parse(t.observedAt))&&now-Date.parse(t.observedAt)>=0&&now-Date.parse(t.observedAt)<=86400000).filter(t=>/\b(miss universe|miss universo|red carpet|fashion show|fashion week|old money)\b/.test(normalize(t.term))).slice(0,5);
  for(const t of exploratory){const k=normalize(t.term);if(!combined.has(k))combined.set(k,{term:t.term,traffic:null,signals:t.signals,exploratoryOnly:true});}
  const allThemes=[...combined.values()].sort((a,b)=>Number(!!a.exploratoryOnly)-Number(!!b.exploratoryOnly)).slice(0,maxThemes);
- diagnostic.push({provider:'TikTok Social MCP',count:external.length,exploratoryCount:exploratory.length});
+ diagnostic.push({provider:'TikTok Social MCP',count:external.length,exploratoryCount:exploratory.length});\n diagnostic.push({provider:'YouTube Data API',measuredGrowthTopics:measured.length});
  const themes=allThemes.filter(t=>!excluded.test(normalize(t.term))),researched=[];
  const excludedThemes=allThemes.filter(t=>excluded.test(normalize(t.term))).map(t=>t.term);
  // Query each already-trending topic with the brand angle; do not start from generic articles.
