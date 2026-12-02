@@ -52,7 +52,10 @@ async function run(){
  const saved=await store.save(proposal);assert.equal(saved.saved,true);
  assert.equal(requests.length,3);
  assert.equal(requests[2].payload.branch,REVIEW_BRANCH);
- assert(!requests[2].url.includes('/fancy-by-roxette-web/'));
+ assert.equal(requests[2].url,'https://api.github.com/repos/salasclara/fancy-by-roxette-web/contents/editorial-drafts/'+topic.slug+'.json');
+ assert.equal(requests[2].method,'PUT');
+ assert.equal(requests[2].payload.branch,REVIEW_BRANCH);
+ assert.notEqual(requests[2].payload.branch,'main');
  const fakeFetch=async(url,options={})=>{
    if(url.endsWith('/editorial-feed.json'))return {ok:true,json:async()=>({schema_version:1,articles:[]})};
    if(options.method==='HEAD')return {status:404};
