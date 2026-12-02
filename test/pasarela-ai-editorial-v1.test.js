@@ -24,3 +24,10 @@ test('private pilot generates and reviews one image, reuses it for both formats,
  assert.equal(result.rights,'AI_EDITORIAL_V1');assert.equal(result.visualEvidence.score,94);assert.equal(result.feed.readUInt32BE(20),1350);assert.equal(result.story.readUInt32BE(20),1920);assert.match(result.credit,/IA/);
  assert.equal(await renderAIEditorial(draft,{...options,now:new Date('2026-12-03T21:00:00Z')}),null);assert.equal(calls.length,2);assert.deepEqual([...keys],['PILOT-1']);
 });
+
+test('model diagnostic only requests metadata; no paid image request',async()=>{
+ const {checkModelAccess,MODEL}=require('../src/services/PasarelaAIEditorialV1');
+ assert.equal(await checkModelAccess({apiKey:'',fetcher:()=>{throw Error('unexpected');}}),'MODEL_KEY_MISSING');
+ assert.equal(await checkModelAccess({apiKey:'test',fetcher:async(url,opt)=>{assert.equal(opt.method,'GET');assert.equal(url,'https://api.openai.com/v1/models/'+MODEL);return {ok:true,json:async()=>({id:MODEL})};}}),'MODEL_METADATA_OK');
+ assert.equal(await checkModelAccess({apiKey:'test',fetcher:async()=>({ok:false,status:403})}),'MODEL_ACCESS_HTTP_403');
+});
