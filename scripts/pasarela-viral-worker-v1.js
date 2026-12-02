@@ -14,7 +14,7 @@ function run(script,timeout){
 async function tick(){
  if(busy||stopping)return;busy=true;
  try{
- if(!diagnosticChecked){diagnosticChecked=true;await run('pasarela-isolated-image-pilot-v1.js',5*60*1000);}
+ if(!diagnosticChecked){diagnosticChecked=true;await run('pasarela-isolated-image-pilot-v1.js',5*60*1000);if(!stopping)await run('pasarela-stored-image-review-v1.js',3*60*1000);}
  if(stopping)return;
  const slot=currentSlot();
  if(Date.now()-lastDiscovery>=30*60*1000){
