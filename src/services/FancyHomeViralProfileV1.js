@@ -7,7 +7,7 @@ const FANCY_HOME = Object.freeze({
   measured: Object.freeze({
     id: 'fancy_home',
     queries: ['home organization kitchen pantry cleaning', 'small space storage closet organization', 'home decor budget DIY laundry organization'],
-    topicPattern: /\\b(home|home decor|home organization|kitchen|pantry|cleaning|storage|closet|small space|bedroom|laundry|organizing|organization|organization hacks|home reset)\\b/i,
+    topicPattern: /\b(home|home decor|home organization|kitchen|pantry|cleaning|storage|closet|small space|bedroom|laundry|organizing|organization|organization hacks|home reset)\\b/i,
     minViews: 100000
   }),
   niche: /\b(home|hogar|kitchen|cocina|pantry|despensa|cleaning|limpieza|organization|organizacion|organización|storage|almacenamiento|closet|clóset|decor|decoracion|decoración|interior|bedroom|dormitorio|laundry|lavanderia|lavandería|small space|espacio pequeño|home reset|hogar acogedor|diy)\b/i
