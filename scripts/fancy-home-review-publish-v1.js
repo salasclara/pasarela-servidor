@@ -32,6 +32,22 @@ async function readReviewDraft({ path, token, fetchImpl = globalThis.fetch } = {
       proposal.distributionApproved !== false || proposal.draft?.category !== 'HOME' ||
       proposal.discovery?.brand !== 'fancy_home' || proposal.draft.slug !== file.slug)
     throw Error('Review file is not an eligible Fancy HOME proposal');
+  if (proposal.visual?.imagePath) {
+    const expectedImagePath = 'editorial-drafts/assets/' + file.slug + '-web.jpg';
+    if (proposal.visual.imagePath !== expectedImagePath) throw Error('Review image path mismatch');
+    const imageUrl = 'https://api.github.com/repos/' + REVIEW_REPO + '/contents/' + expectedImagePath +
+      '?ref=' + encodeURIComponent(REVIEW_BRANCH);
+    const imageResponse = await fetchImpl(imageUrl, {
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'FancyHomeReviewPublisher' },
+      redirect: 'error', signal: AbortSignal.timeout(15000)
+    });
+    if (!imageResponse.ok) throw Error('Fancy review image read failed: HTTP ' + imageResponse.status);
+    const imageFile = await imageResponse.json();
+    if (typeof imageFile.content !== 'string' || imageFile.encoding !== 'base64')
+      throw Error('Fancy review image is not available as base64');
+    proposal.visual.imageBase64 = imageFile.content.replace(/\s/g, '');
+  }
   return { proposal, slug: file.slug };
 }
 function approveReviewedProposal(proposal) {
