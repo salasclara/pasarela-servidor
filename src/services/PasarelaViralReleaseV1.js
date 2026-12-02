@@ -2,6 +2,11 @@
 // Explicit single-package release; never invoked by discovery or a restart alone.
 // A reserved/uncertain package is never retried automatically.
 const PAGE='160291140702239';
+// Only remove internal discovery links and Pexels photo URLs from the outgoing caption.
+// Preserve the full stored caption, photo credit, evidence, and any other source links.
+function publicCaption(caption){
+ return String(caption).split(/\r?\n/).filter(line=>!/^Tema de actualidad detectado en:\s+https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}\s*$/.test(line.trim())).map(line=>line.replace(/^(Foto ilustrativa: .+? \/ Pexels)\s+—\s+https:\/\/www\.pexels\.com\/photo\/[^\s]+\s*$/, '$1')).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+}
 async function publishOne({pool,key,format,token,pageId,enabled,fetcher=fetch}){
  if(enabled!==true||String(pageId)!==PAGE||!token||! /^[a-f0-9]{64}$/.test(key||'')||format!=='feed_photo')throw Error('RELEASE_NOT_AUTHORIZED');
  async function request(path,options={}){
@@ -18,10 +23,10 @@ async function publishOne({pool,key,format,token,pageId,enabled,fetcher=fetch}){
  let feedId=null,storyId=null;
  try{
  if(format==='feed_photo'){
- const form=new FormData();form.append('source',new Blob([row.feed],{type:'image/png'}),'pasarela-feed.png');form.append('message',row.caption);
+ const form=new FormData();form.append('source',new Blob([row.feed],{type:'image/png'}),'pasarela-feed.png');form.append('message',publicCaption(row.caption));
  const photo=await request(PAGE+'/photos',{method:'POST',body:form});feedId=photo.post_id||photo.id;
  }else{
- const post=await request(PAGE+'/feed',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({message:row.caption})});feedId=post.id;
+ const post=await request(PAGE+'/feed',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({message:publicCaption(row.caption)})});feedId=post.id;
  }
  if(!feedId)throw Error('FEED_RESULT_UNKNOWN');
  await pool.query("UPDATE pasarela_viral_outbox_v1 SET external_id=$2,status='FEED_SENT' WHERE key=$1 AND status='RESERVED'",[key,String(feedId)]);
@@ -36,4 +41,4 @@ async function publishOne({pool,key,format,token,pageId,enabled,fetcher=fetch}){
  return {status:'RECONCILE_REQUIRED',published:feedId?true:null,feedId,storyId,retryAutomatically:false};
  }
 }
-module.exports={publishOne};
+module.exports={publishOne,publicCaption};
