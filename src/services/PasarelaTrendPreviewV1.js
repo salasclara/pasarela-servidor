@@ -12,7 +12,7 @@ async function prepareTrendPreview(editorial,{render=renderStoryPng,photoRendere
  let photo=null;
  if(photoRenderer&&draft.imageQuery){try{photo=await photoRenderer(draft);}catch{console.log(JSON.stringify({status:'PHOTO_FALLBACK',reason:'PHOTO_UNAVAILABLE'}));}}
  if(requireMeasuredPhoto&&!photo)continue;
- if(requireAIEditorial&&(!photo||photo.rights!=='AI_EDITORIAL_V1'||photo.visualEvidence?.approved!==true||photo.visualEvidence?.score<85))continue;
+ if(requireAIEditorial&&(!photo||photo.rights!=='AI_EDITORIAL_V1'||photo.visualEvidence?.approved!==true||!Number.isInteger(photo.visualEvidence?.score)||photo.visualEvidence.score<85))continue;
  const buffer=photo?photo.story:await render(draft.storyText);
  if(!Buffer.isBuffer(buffer)||buffer.length<1000||buffer.toString('hex',0,8)!=='89504e470d0a1a0a'||buffer.readUInt32BE(16)!==1080||buffer.readUInt32BE(20)!==1920)throw Error('INVALID_STORY_PNG');
  const {renderPhotoVariants}=require('./PasarelaPhotoVariantsV1');

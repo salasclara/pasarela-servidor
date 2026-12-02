@@ -9,3 +9,18 @@ test('quality requires strict match, editorial appearance and score',()=>{assert
 test('brief preserves subject and forbids real event impersonation',()=>{assert.match(artBrief({headline:'Verde esmeralda',caption:'Vestuario',imageQuery:'emerald green'}),/Verde esmeralda/);});
 test('paid provider is disabled by default',async()=>{assert.equal(await renderAIEditorial({}, {env:{OPENAI_API_KEY:'test'},fetcher:()=>{throw Error('unexpected fetch');}}),null);});
 test('all publication gates require approved AI evidence, not just old photo_verified flag',async()=>{const queries=[];const pool={query:async sql=>{queries.push(sql);return {rows:[],rowCount:0};}};await runSlot({pool,now:new Date('2026-12-02T21:00:00Z'),enabled:true,legacyDisabled:true,pageId:'160291140702239',token:'test'});await planNext(pool,{pageId:'160291140702239'});await publishOne({pool,key:'a'.repeat(64),format:'feed_photo',token:'test',pageId:'160291140702239',enabled:true,fetcher:async()=>({ok:true,json:async()=>({id:'160291140702239'})})});const gates=queries.filter(x=>x.includes('photo_verified=true'));assert.equal(gates.length,3);for(const q of gates){assert.match(q,/visual_evidence->>'kind'='AI_EDITORIAL_V1'/);assert.match(q,/visual_evidence->>'score'\)::integer>=85/);}});
+
+test('private pilot generates and reviews one image, reuses it for both formats, never repeats paid request',async()=>{
+ const {createCanvas}=require('@napi-rs/canvas');
+ const c=createCanvas(1024,1536),ctx=c.getContext('2d');ctx.fillStyle='#26755b';ctx.fillRect(0,0,1024,1536);
+ const image=c.toBuffer('image/png').toString('base64');
+ const keys=new Set(),calls=[];
+ const pool={query:async(sql,args)=>{if(sql.startsWith('INSERT')){if(keys.has(args[0]))return {rowCount:0};keys.add(args[0]);return {rowCount:1};}return {rowCount:1};}};
+ const env={PASARELA_AI_EDITORIAL_ENABLED:'yes',OPENAI_API_KEY:'test',ANTHROPIC_API_KEY:'test'};
+ const draft={headline:'Verde esmeralda en el vestuario',caption:'Consejo de moda',imageQuery:'emerald green formal fashion',format:'ORIGINAL_LIFESTYLE_DISCUSSION',viralEvidence:{provider:'YouTube Data API'}};
+ const fetcher=async(url,opts)=>{calls.push(url);const body=JSON.parse(opts.body);if(url.includes('api.openai.com')){assert.equal(body.n,1);return {ok:true,json:async()=>({data:[{b64_json:image}]})};}assert.equal(body.messages[0].content[0].type,'image');return {ok:true,json:async()=>({stop_reason:'tool_use',content:[{type:'tool_use',name:'review_image',input:approved}]})};};
+ const options={pool,env,fetcher,now:new Date('2026-12-02T21:00:00Z')};
+ const result=await renderAIEditorial(draft,options);
+ assert.equal(result.rights,'AI_EDITORIAL_V1');assert.equal(result.visualEvidence.score,94);assert.equal(result.feed.readUInt32BE(20),1350);assert.equal(result.story.readUInt32BE(20),1920);assert.match(result.credit,/IA/);
+ assert.equal(await renderAIEditorial(draft,{...options,now:new Date('2026-12-03T21:00:00Z')}),null);assert.equal(calls.length,2);assert.deepEqual([...keys],['PILOT-1']);
+});

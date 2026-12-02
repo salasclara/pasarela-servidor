@@ -4,7 +4,7 @@ const {Pool}=require('pg');
 const {runSlot}=require('../src/services/PasarelaViralScheduleV1');
 const {publishOne}=require('../src/services/PasarelaViralReleaseV1');
 async function main(){
- const enabled=process.env.PASARELA_VIRAL_PUBLISH_ENABLED==='yes';
+ const enabled=process.env.PASARELA_VIRAL_PUBLISH_ENABLED==='yes'&&process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes';
  const legacyDisabled=process.env.PASARELA_LEGACY_DISABLED_CONFIRMED==='yes';
  if(!enabled||!legacyDisabled){
  const result=await runSlot({enabled,legacyDisabled});

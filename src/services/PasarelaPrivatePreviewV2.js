@@ -8,7 +8,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 function captionHtml(caption){
  return String(caption??'').split(/(https:\/\/(?:www\.pexels\.com\/photo\/[^\s<>"']+|www\.youtube\.com\/watch\?v=[\w-]{11}))/g).map((part,i)=>i%2?'<a href="'+escape(part)+'" target="_blank" rel="noopener noreferrer">'+escape(part)+'</a>':escape(part)).join('');
 }
-const VERSION='editorial-ai-only-2026-12-02-b';
+const VERSION='editorial-ai-only-2026-12-02-c';
 const digest=s=>createHash('sha256').update(s).digest();
 function authorized(header,password){
  if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
@@ -45,7 +45,7 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  let diagnostic=process.env.OPENAI_API_KEY?'Clave configurada; sin intento registrado':'Clave no configurada';
  if(q.rows.some(r=>r.theme==='PRUEBA PRIVADA · Imagen OpenAI'))diagnostic='Imagen generada correctamente';
  else {try{const a=await getPool().query("SELECT result FROM pasarela_ai_sample_attempts_v3 ORDER BY created_at DESC LIMIT 1");if(a.rows[0])diagnostic=a.rows[0].result;}catch{diagnostic=process.env.OPENAI_API_KEY?'Diagnóstico aún no disponible':'Clave no configurada';}}
- if(process.env.PASARELA_AI_EDITORIAL_ENABLED!=='yes')diagnostic='Generador editorial desactivado · no se realizan solicitudes de pago';else {try{const a=(await getPool().query('SELECT day,status FROM pasarela_ai_editorial_attempts_v1 ORDER BY day DESC LIMIT 1')).rows[0];diagnostic=a?a.day+' · '+a.status:'Generador habilitado · sin intento registrado';}catch{diagnostic='Generador habilitado · sin intento registrado';}}
+ if(process.env.PASARELA_AI_EDITORIAL_ENABLED!=='yes')diagnostic='Generador editorial desactivado · no se realizan solicitudes de pago';else {try{const a=(await getPool().query('SELECT day,status FROM pasarela_ai_editorial_attempts_v1 ORDER BY day DESC LIMIT 1')).rows[0];diagnostic=(a?a.day+' · '+a.status:'Generador habilitado · sin intento registrado')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?' · Envío habilitado':' · Prueba privada; envío bloqueado');}catch{diagnostic='Generador habilitado · sin intento registrado';}}
  let radar=process.env.YOUTUBE_API_KEY?'Clave configurada; sin medición registrada':'Falta YOUTUBE_API_KEY';
  try{const r=(await getPool().query('SELECT status,measured_count,above_threshold,qualified_count,observed_at FROM pasarela_measured_health_v1 WHERE id=1')).rows[0];if(r)radar=[r.status,'Videos medidos: '+(r.measured_count??'—'),'Con 100.000 vistas: '+(r.above_threshold??'—'),'Con crecimiento comprobado: '+(r.qualified_count??'—'),'Última medición: '+(r.observed_at?.toISOString?.()||r.observed_at)].join('\n');}catch{}
  if(pathname==='/radar'){send(200,VERSION+'\n'+radar);return;}

@@ -17,8 +17,9 @@ function evaluate(raw){
 }
 async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=new Date()}={}){
  if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY||!pool||!draft.viralEvidence||draft.format!=='ORIGINAL_LIFESTYLE_DISCUSSION')return null;
- // One reserved paid generation per day during pilot. No automatic retry even on uncertain outcomes.
- const day=windowId(now).split(':')[0];
+ // Private pilot: exactly one reserved request total. Production: at most one per Dallas day.
+ // Never retry uncertain requests. The production switch is independent of generation.
+ const day=env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?windowId(now).split(':')[0]:'PILOT-1';
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
  const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING day",[day]);
  if(!lock.rowCount)return null;
