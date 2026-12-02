@@ -1,63 +1,49 @@
-# Fancy HOME Viral Intelligence — isolated integration
+# Fancy HOME Viral Intelligence
 
-## Scope
-This branch reuses `ViralFirstDiscoveryV1`, `PasarelaMeasuredViralV1`, and `TikTokTrendEvidenceV1` with a dedicated `fancy_home` profile. It does not fork the discovery engine or change the Pasarela profile, scheduler, page token, publishing switches, or tables.
+## Estado
+La integración del radar compartido está en `main`. Usa un perfil `fancy_home` con datos de HOME separados de Pasarela. Es un proceso puntual; no está conectado al reloj ni al publicador social.
 
-The pipeline:
-1. Reads current Google Trends and corroborating Google News RSS sources for the US/MX.
-2. Optionally adds recent TikTok general-trend observations and measured YouTube video growth. TikTok terms are matched against a HOME-only profile. YouTube uses separate Fancy snapshot and run tables, so the Pasarela measurements are not mixed with HOME.
-3. Requires at least two independent, recent sources before a candidate can become a Fancy HOME article draft. YouTube views and engagement are reported only when measured; trend presence alone is never labeled social virality.
-4. Optionally asks the existing Anthropic model for one original Spanish HOME article, then validates it with Fancy's article schema.
-5. Saves only to the existing `fancy-editorial-drafts` review branch when the separate save flag is enabled. Nothing writes to Fancy's public site or sends to Facebook/Instagram.
+Fancy no usará Pexels para este flujo. La dirección visual del artículo se redacta como `visualBrief` y la imagen debe provenir del **Fancy Visual Engine existente (GPT Image)**, pasar revisión editorial y conservarse como el mismo archivo aprobado para web y redes.
 
-## Review storage visibility
-The review branch is `fancy-editorial-drafts` in `salasclara/fancy-by-roxette-web`, a private repository. Saved draft JSON and preview JPG are visible to people with repository access. This is private GitHub review storage, not a custom private dashboard or database. The branch is separate from `main`; drafts are not published by saving them. The save action remains disabled unless explicitly enabled.
+La selección automática de una imagen generada y su adjunto al borrador todavía requiere conectar el Fancy Visual Engine con la revisión. No se debe sustituir por una foto de stock.
 
-## Controls and costs
-The script is one-shot and is not connected to a cron, Railway worker, or the Pasarela worker.
+## Descubrimiento y redacción
+El script `scripts/fancy-home-viral-discovery-v1.js` puede ejecutarse una vez:
+- Google Trends y Google News aportan descubrimiento y corroboración de tema.
+- YouTube solo aporta visualizaciones e interacciones cuando se miden crecimiento real.
+- TikTok es complementario y opcional.
+- Claude crea como máximo un borrador original; el tema requiere al menos dos fuentes recientes e independientes.
+- Las señales de búsqueda no se etiquetan como viralidad social confirmada.
 
-Read-only discovery (Google Trends/News; YouTube and TikTok only when their credentials and database settings exist):
+Lectura de señales, sin redactar:
 ```sh
 FANCY_HOME_VIRAL_DISCOVERY_ENABLED=yes node scripts/fancy-home-viral-discovery-v1.js
 ```
 
-Generate one article draft with Claude (Anthropic API usage):
+Crear un borrador con Claude:
 ```sh
 FANCY_HOME_VIRAL_DISCOVERY_ENABLED=yes FANCY_HOME_EDITORIAL_GENERATE=yes node scripts/fancy-home-viral-discovery-v1.js
 ```
 
-Optionally select and enhance a Pexels image (requires Pexels key and database):
-```sh
-FANCY_HOME_VIRAL_DISCOVERY_ENABLED=yes FANCY_HOME_EDITORIAL_GENERATE=yes FANCY_HOME_PEXELS_ENABLED=yes node scripts/fancy-home-viral-discovery-v1.js
-```
-
-Save that draft and image to the private GitHub review branch:
+Guardar únicamente el borrador de texto en la rama privada de revisión:
 ```sh
 FANCY_HOME_VIRAL_DISCOVERY_ENABLED=yes FANCY_HOME_EDITORIAL_GENERATE=yes FANCY_HOME_SAVE_REVIEW=yes node scripts/fancy-home-viral-discovery-v1.js
 ```
 
-Required credentials are supplied only as server environment variables: `YOUTUBE_API_KEY`, `TIKTOK_MCP_DATABASE_URL`, `TIKTOK_MCP_BOOTSTRAP`, `ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, and `FANCY_EDITORIAL_GITHUB_TOKEN`. Do not put them in GitHub, logs, or terminal history. The save step refuses to overwrite a review draft. `FANCY_EDITORIAL_GITHUB_TOKEN` must have write access to the private Fancy web repository.
+El borrador no se publica al guardarlo. La imagen editorial debe generarse con el sistema Fancy existente, revisarse y adjuntarse junto a su hash antes de usar el publicador web. El publicador rechaza una imagen sin revisión humana.
 
-The YouTube discovery uses the existing threshold of 100,000 views and requires increases in both views and engagement between observations. The Fancy HOME profile has a separate 30-minute observation lock and separate PostgreSQL tables. No new paid provider was added. Claude runs only when explicitly enabled and processes at most one qualified article per run.
+## Publicación web y redes
+El publicador web usa el repositorio privado de Fancy como revisión y solo escribe al sitio con confirmación exacta por slug. La imagen aprobada se copia al sitio y se verifica por hash antes de publicar el artículo y actualizar `editorial-feed.json`.
 
-## Pexels and reviewed web publication
+La autorización web y la autorización social son independientes. Este flujo no manda contenido a Meta.
 
-When `FANCY_HOME_PEXELS_ENABLED=yes` and a Pexels key plus private PostgreSQL connection are configured, the one-shot discovery runner:
-- Reuses the existing Pexels search/ranking logic and local photo enhancement.
-- Uses a brand-specific photo-use table, so it cannot reserve or alter Pasarela's photo rotation.
-- Adds a cropped 1200×630 JPEG, source URL, photographer credit, alt text, and image hash to the Fancy review proposal. Rights remain unapproved until a reviewer marks them reviewed.
+La propuesta de transición de horarios está en [PR #59](https://github.com/salasclara/pasarela-servidor/pull/59), todavía en borrador. Conserva los horarios Fancy de **9:00, 15:00 y 21:00, hora de Chicago**. Si no hay reseña web aprobada, el horario se omite. La automatización social previa sigue activa hasta probar el reemplazo; el nuevo reloj no está activado.
 
-A separate one-shot publisher connects that proposal to Fancy's existing GitHub/Vercel publisher:
-- `scripts/fancy-home-review-publish-v1.js` reads a JSON proposal from the `fancy-editorial-drafts` branch.
-- It requires a reviewer identity, approval timestamp, product check, image-rights check, affiliate disclosure check, and the reviewed visual record.
-- Dry-run is the default. A live write requires `FANCY_HOME_WEB_LIVE=yes`, slug-matched confirmation, and the server-side Fancy web token.
-- The image is uploaded to Fancy's web repository and verified against its SHA-256 before the article is published. The publisher then checks the public article HTML and updates `editorial-feed.json`.
-- Social approval has a separate flag and exact slug confirmation. The script only marks the feed entry eligible; it never sends to Meta. The existing idempotent bridge and its separate send lock remain unchanged.
-
-A companion draft PR in the Fancy web repository renders verified feed images in HOME cards. It is not merged or deployed.
-
-## Remaining integration boundary
-
-Image search and composition now reuse the Pexels and local enhancement modules in the server. A reviewer still has to check image relevance and rights. No automatic worker is connected, so discovery and draft generation remain one-shot. Analytics continue through the existing Fancy modules after a real post; no post or analytics collection was run from this branch.
-
-The radar integration remains in a draft PR against the isolated Pasarela radar branch; it does not change `main` or Pasarela's active schedule.
+## Pendientes para activación controlada
+1. Conectar el Fancy Visual Engine existente al borrador y revisión, sin Pexels.
+2. Confirmar que Meta descarga la misma imagen aprobada desde una URL pública y estable.
+3. Verificar permisos y vigencia de Facebook e Instagram.
+4. Conciliar envíos interrumpidos sin reintento duplicado.
+5. Preparar y revisar la migración de reserva de horarios en Railway.
+6. Hacer una prueba real con una reseña autorizada para redes.
+7. Solo después, activar el nuevo flujo y apagar el anterior.
