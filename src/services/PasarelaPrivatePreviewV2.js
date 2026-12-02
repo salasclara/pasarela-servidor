@@ -8,7 +8,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 function captionHtml(caption){
  return String(caption??'').split(/(https:\/\/(?:www\.pexels\.com\/photo\/[^\s<>"']+|www\.youtube\.com\/watch\?v=[\w-]{11}))/g).map((part,i)=>i%2?'<a href="'+escape(part)+'" target="_blank" rel="noopener noreferrer">'+escape(part)+'</a>':escape(part)).join('');
 }
-const VERSION='editorial-ai-only-2026-12-02-g';
+const VERSION='editorial-ai-only-2026-12-02-h';
 const digest=s=>createHash('sha256').update(s).digest();
 function authorized(header,password){
  if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
@@ -43,7 +43,7 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  res.setHeader('WWW-Authenticate','Basic realm="Pasarela privada", charset="UTF-8"');send(401,'Acceso privado');return;}
  try{
  if(pathname==='/'||pathname==='/radar'||pathname==='/historial'){
- const q=await getPool().query("SELECT key,theme,caption,CASE WHEN status='PREVIEW' AND caption LIKE '% / Pexels%' THEN 'BLOQUEADO · PEXELS' ELSE status END AS status,created_at,feed IS NOT NULL AS has_feed FROM pasarela_viral_outbox_v1 WHERE ($1::boolean OR caption NOT LIKE '% / Pexels%') ORDER BY created_at DESC,key LIMIT 8",[pathname==='/historial']);
+ const q=await getPool().query("SELECT key,theme,caption,CASE WHEN status='PREVIEW' AND caption LIKE '% / Pexels%' THEN 'BLOQUEADO · PEXELS' ELSE status END AS status,created_at,feed IS NOT NULL AS has_feed FROM pasarela_viral_outbox_v1 WHERE ($1::boolean OR (caption NOT LIKE '% / Pexels%' AND (status='VISUAL_TEST' OR caption LIKE '%Imagen editorial ilustrativa generada con IA%'))) ORDER BY created_at DESC,key LIMIT 8",[pathname==='/historial']);
  let diagnostic=process.env.OPENAI_API_KEY?'Clave configurada; sin intento registrado':'Clave no configurada';
  if(q.rows.some(r=>r.theme==='PRUEBA PRIVADA · Imagen OpenAI'))diagnostic='Imagen generada correctamente';
  else {try{const a=await getPool().query("SELECT result FROM pasarela_ai_sample_attempts_v3 ORDER BY created_at DESC LIMIT 1");if(a.rows[0])diagnostic=a.rows[0].result;}catch{diagnostic=process.env.OPENAI_API_KEY?'Diagnóstico aún no disponible':'Clave no configurada';}}

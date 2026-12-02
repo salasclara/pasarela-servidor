@@ -12,3 +12,11 @@ test('stored JPEG goes only to Claude; formats are private and no repeat after r
 });
 test('rejected review never creates new composition',async()=>{const pool=makePool();const fetcher=async()=>({ok:true,json:async()=>({content:[{type:'tool_use',name:'review_image',input:{...approved,matchesTheme:false}}]})});assert.equal((await reviewStoredImage({pool,env,fetcher})).status,'STORED_REVIEW_REJECTED_OR_INVALID');assert.ok(!pool.queries.some(q=>q.sql.includes("'VISUAL_TEST'")));});
 test('production flag prevents pilot side effects',async()=>{assert.equal((await reviewStoredImage({env:{...env,PASARELA_AI_EDITORIAL_PUBLISH_ENABLED:'yes'},pool:{query:async()=>{throw Error('unexpected');}}})).status,'STORED_REVIEW_DISABLED');});
+
+test('existing approved review resumes composition without another paid request',async()=>{
+ const pool=makePool(),originalQuery=pool.query;
+ const hash=require('node:crypto').createHash('sha256').update(pool.raw).digest('hex');
+ pool.query=async(sql,args)=>{if(sql.startsWith('SELECT status,review_evidence'))return {rows:[{status:'STORED_COMPOSITION_ERROR_REVIEW_SCORE_94',review_evidence:{kind:'AI_EDITORIAL_V1',approved:true,score:94,imageSha256:hash}}]};return originalQuery(sql,args);};
+ const result=await reviewStoredImage({pool,env,fetcher:async()=>{throw Error('Unexpected API request');}});
+ assert.equal(result.status,'STORED_REVIEW_AND_COMPOSITION_READY_94');
+});

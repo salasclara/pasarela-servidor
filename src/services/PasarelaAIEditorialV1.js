@@ -1,6 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
-const {loadImage}=require('@napi-rs/canvas');
+const {decodeEditorialJPEG}=require('./PasarelaJPEGDecodeV1');
 const {compose}=require('./PasarelaEditorialPhotoV2');
 const {windowId}=require('./PasarelaDynamicEditorialV2');
 const MODEL='gpt-image-2.5-flare';
@@ -47,7 +47,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET raw_image=$2 WHERE day=$1',[day,bytes]);
  if(bytes.length<24||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('INVALID_JPEG');
  stage='IMAGE_DECODE';
- const image=await loadImage(bytes);
+ const image=await decodeEditorialJPEG(bytes);
  if(image.width<800||image.height<1000||image.width>4096||image.height>4096||image.width*image.height>12000000)throw Error('INVALID_DIMENSIONS');
  // Downscale a copy for vision review; render output from original pixels.
  const {createCanvas}=require('@napi-rs/canvas');const canvas=createCanvas(640,960);canvas.getContext('2d').drawImage(image,0,0,640,960);
