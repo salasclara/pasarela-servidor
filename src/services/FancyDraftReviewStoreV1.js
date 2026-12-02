@@ -6,7 +6,7 @@ const {createHash}=require('node:crypto');
 const REVIEW_BRANCH='fancy-editorial-drafts';
 function createFancyDraftReviewStore({token,fetchImpl=globalThis.fetch,dryRun=true}={}){
  if(typeof fetchImpl!=='function')throw TypeError('fetch required');
- const base='https://api.github.com/repos/salasclara/pasarela-servidor';
+ const base='https://api.github.com/repos/salasclara/fancy-by-roxette-web';
  const headers={'Authorization':'Bearer '+(token||''),'Accept':'application/vnd.github+json',
    'X-GitHub-Api-Version':'2022-11-28','User-Agent':'FancyEditorialDraftReview'};
  async function save(proposal){
