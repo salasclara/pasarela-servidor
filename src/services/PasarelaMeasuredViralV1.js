@@ -10,7 +10,7 @@ function selectMeasured(items,previous,now=new Date()){
  return [{theme:String(s.title).slice(0,200),evidence:'MEASURED_SOCIAL_VIDEO',viralEvidence:{provider:'YouTube Data API',id,source:'https://www.youtube.com/watch?v='+id,title:String(s.title).slice(0,200),publishedAt:s.publishedAt,observedAt:now.toISOString(),views,engagement:likes+comments,viewsGrowth:views-Number(p.views),engagementGrowth:likes+comments-Number(p.engagement)}}];
  }).sort((a,b)=>b.viralEvidence.viewsGrowth-a.viralEvidence.viewsGrowth);
 }
-async function discoverMeasured({pool,apiKey=process.env.YOUTUBE_API_KEY,fetcher=fetch,now=new Date(),profile={id:'pasarela',queries,topicPattern:/\\b(fashion|moda|outfit|makeup|maquillaje|beauty|belleza|red carpet|alfombra roja|miss universe|miss universo|runway|pasarela|vestido|dress|couture)\\b/i,minViews:100000}}){
+async function discoverMeasured({pool,apiKey=process.env.YOUTUBE_API_KEY,fetcher=fetch,now=new Date(),profile={id:'pasarela',queries,topicPattern:/\b(fashion|moda|outfit|makeup|maquillaje|beauty|belleza|red carpet|alfombra roja|miss universe|miss universo|runway|pasarela|vestido|dress|couture)\b/i,minViews:100000}}){
  if(!apiKey)return {status:'YOUTUBE_KEY_REQUIRED',seeds:[]};
  if(!profile||!/^([a-z0-9_]+)$/.test(profile.id)||!Array.isArray(profile.queries)||!profile.queries.length||!(profile.topicPattern instanceof RegExp))throw Error('INVALID_MEASURED_PROFILE');
  const suffix=profile.id==='pasarela'?'':'_'+profile.id;
@@ -29,7 +29,7 @@ async function discoverMeasured({pool,apiKey=process.env.YOUTUBE_API_KEY,fetcher
  const ids=[...new Set([...fresh,...tracking.rows.map(r=>r.id).filter(id=>/^[\w-]{11}$/.test(id||''))])].slice(0,50);
  if(!ids.length)return {status:'NO_VIDEO_RESULTS',seeds:[],measuredCount:0};
  const data=await get('videos',{part:'snippet,statistics',id:ids.join(',')});
- const items=(data.items||[]).filter(v=>now.getTime()-Date.parse(v.snippet?.publishedAt)>=0&&now.getTime()-Date.parse(v.snippet?.publishedAt)<=172800000).filter(v=>/\b(fashion|moda|outfit|makeup|maquillaje|beauty|belleza|red carpet|alfombra roja|miss universe|miss universo|runway|pasarela|vestido|dress|couture)\b/i.test(v.snippet?.title||''));
+ const items=(data.items||[]).filter(v=>now.getTime()-Date.parse(v.snippet?.publishedAt)>=0&&now.getTime()-Date.parse(v.snippet?.publishedAt)<=172800000).filter(v=>profile.topicPattern.test(v.snippet?.title||''));
  const prior=await pool.query('SELECT id,views,engagement,observed_at FROM '+snapshotsTable+' WHERE id=ANY($1::text[])',[items.map(v=>v.id)]);
  const seeds=selectMeasured(items,new Map(prior.rows.map(r=>[r.id,r])),now);
  for(const v of items){const views=count(v.statistics?.viewCount),likes=count(v.statistics?.likeCount),comments=count(v.statistics?.commentCount);if(views===null||likes===null||comments===null)continue;await pool.query('INSERT INTO '+snapshotsTable+'(id,views,engagement,observed_at) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET views=EXCLUDED.views,engagement=EXCLUDED.engagement,observed_at=EXCLUDED.observed_at WHERE '+snapshotsTable+'.observed_at<EXCLUDED.observed_at',[v.id,views,likes+comments,now]);}
