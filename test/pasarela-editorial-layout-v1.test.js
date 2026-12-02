@@ -27,3 +27,9 @@ test('local refresh writes only the private sample and uses matching stored appr
  const result=await refreshApprovedLayout({pool,env:{},decode:async()=>image});
  assert.equal(result.status,'LAYOUT_V2_READY_93');assert.ok(queries.at(-1).sql.includes("status='VISUAL_TEST'"));assert.match(queries.at(-1).args[1],/MAGAZINE_LAYOUT_V2/);
 });
+
+test('long editorial headlines fit the dedicated text zone without cropping the photograph',()=>{
+ const image=createCanvas(1024,1536);
+ const headline='El movimiento como elemento de diseño: cómo las telas fluidas transforman una silueta de verano';
+ for(const h of [1350,1920])assert.equal(composeEditorialLayout({image},headline,1080,h).readUInt32BE(20),h);
+});
