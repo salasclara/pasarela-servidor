@@ -59,9 +59,7 @@ async function runFancyHomeDiscovery({
 } = {}) {
   if (env.FANCY_HOME_VIRAL_DISCOVERY_ENABLED !== 'yes')
     return { status: 'DISABLED', brand: 'fancy_home', published: false };
-  const pexelsEnabled = env.FANCY_HOME_PEXELS_ENABLED === 'yes';
-  if (pexelsEnabled && !env.PEXELS_API_KEY) throw Error('PEXELS_API_KEY required for Fancy HOME visual selection');
-  const needsDb = !!env.YOUTUBE_API_KEY || pexelsEnabled ||
+  const needsDb = !!env.YOUTUBE_API_KEY ||
     (env.TIKTOK_MCP_ENABLED === 'yes' && !!env.TIKTOK_MCP_BOOTSTRAP);
   let pool = null;
   if (needsDb) {
@@ -100,23 +98,14 @@ async function runFancyHomeDiscovery({
       adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY }),
       now
     });
-    if (pexelsEnabled && proposal) {
-      const { prepareFancyHomeVisual } = require('../src/services/FancyHomePexelsVisualV1');
-      const selected = await prepareFancyHomeVisual({
-        query: proposal.imageQuery, slug: proposal.draft.slug, pool,
-        apiKey: env.PEXELS_API_KEY
-      });
-      if (!selected.visual) return { ...summary, status: selected.status, draft: proposal.draft, draftSaved: false, visual: null };
-      proposal.visual = selected.visual;
-    }
     if (env.FANCY_HOME_SAVE_REVIEW !== 'yes')
-      return { ...summary, draft: proposal?.draft || null, visual: proposal?.visual ? { ...proposal.visual, imageBase64: undefined } : null, draftSaved: false };
+      return { ...summary, draft: proposal?.draft || null, visualBrief: proposal?.visualBrief || null, draftSaved: false };
     if (!env.FANCY_EDITORIAL_GITHUB_TOKEN) throw Error('FANCY_EDITORIAL_GITHUB_TOKEN required to save review draft');
     const { createFancyDraftReviewStore } = require('../src/services/FancyDraftReviewStoreV1');
     const saved = await createFancyDraftReviewStore({
       token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false
     }).save(proposal);
-    return { ...summary, draft: proposal.draft, visual: proposal.visual ? { ...proposal.visual, imageBase64: undefined } : null, draftSaved: saved.saved, reviewPath: saved.path, reviewBranch: saved.branch };
+    return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, draftSaved: saved.saved, reviewPath: saved.path, reviewBranch: saved.branch };
   } finally {
     if (pool) await pool.end();
   }
@@ -126,7 +115,7 @@ if (require.main === module) {
     .catch(error => {
       const message = String(error?.message || '');
       console.log(JSON.stringify({ status: 'FANCY_HOME_DISCOVERY_FAILED', published: false,
-        reason: /^(HTTP_\d{3}|REDIRECT_BLOCKED|RESPONSE_TOO_LARGE|TIKTOK_MCP_DATABASE_URL required|FANCY_EDITORIAL_GITHUB_TOKEN required|ANTHROPIC_API_KEY required|PEXELS_API_KEY required)/.test(message) ? message : 'NETWORK_OR_CONFIGURATION_ERROR' }));
+        reason: /^(HTTP_\d{3}|REDIRECT_BLOCKED|RESPONSE_TOO_LARGE|TIKTOK_MCP_DATABASE_URL required|FANCY_EDITORIAL_GITHUB_TOKEN required|ANTHROPIC_API_KEY required)/.test(message) ? message : 'NETWORK_OR_CONFIGURATION_ERROR' }));
       process.exitCode = 1;
     });
 }
