@@ -44,7 +44,9 @@ function approveReviewedProposal(proposal) {
     throw Error('Human review metadata and all required checks must be complete');
   const draft = validateHomeArticle(proposal.draft);
   const article = approveDraft(draft, review);
-  article.visual = normalizeVisual(proposal.visual);
+  const visual = normalizeVisual(proposal.visual);
+  article.visual = { ...visual, mimeType: proposal.visual.mimeType,
+    imageBase64: proposal.visual.imageBase64, imageSha256: proposal.visual.imageSha256 };
   if (!article.visual) throw Error('A licensed, reviewed hero image is required before web publication');
   article.discovery = proposal.discovery;
   return { article, review };
@@ -72,17 +74,20 @@ async function publishReviewedHome({
     throw Error('Exact separate social approval confirmation required');
   if (!dryRun && env.FANCY_HOME_WEB_CONFIRM !== WEB_CONFIRM(slug))
     throw Error('Exact web publication confirmation required for this slug');
-  await verifyVisual(article.visual.url, fetchImpl);
   const url = buildArticleUrl(article);
   const adapter = createGitHubWebAdapter({
     token: env.FANCY_WEB_GITHUB_TOKEN, dryRun, fetchImpl
   });
+  const visualUpload = await adapter.publishVisual(article.visual, slug);
   if (dryRun) {
     const result = await adapter.publish(article, url);
     return { mode: 'DRY_RUN', published: false, slug, url, path: result.path,
-      heroImageVerified: true, socialApproved: false };
+      imagePath: visualUpload.path, imageSha256: visualUpload.sha256, socialApproved: false };
   }
   if (!env.FANCY_WEB_GITHUB_TOKEN) throw Error('FANCY_WEB_GITHUB_TOKEN required for live web publication');
+  if (!(await adapter.waitUntilVisualPublished(article.visual)))
+    throw Error('Reviewed image has not been confirmed on the public Fancy site; article publication stopped');
+  await verifyVisual(article.visual.url, fetchImpl);
   const published = await publishApprovedArticle(article, adapter);
   published.distributionApproved = socialApproved;
   published.revision = socialApproved ? (Number.isSafeInteger(review.revision) && review.revision > 0 ? review.revision : 1) : null;
