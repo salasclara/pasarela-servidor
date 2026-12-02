@@ -20,3 +20,10 @@ test('measured Google search candidates require recent independent sources',()=>
 test('similar captions are rejected even with minor changes',()=>{assert.ok(similarCaption('Combina prendas neutras con accesorios discretos para lograr elegancia clásica','Combina prendas neutras con accesorios discretos para lograr elegancia clásica hoy'));assert.ok(!similarCaption('Combina prendas neutras con accesorios discretos','Descubre maquillaje luminoso para invierno'));});
 
 test('structured editorial tool response is parsed and truncation is rejected',()=>{const {extractEditorial}=require('../src/services/PasarelaDynamicEditorialV2');const input={skip:false,candidateIndex:0,headline:'Moda en tonos neutros',context:'Los contrastes suaves realzan la textura de las prendas.',question:'¿Qué combinación prefieres?',imageQuery:'woman neutral tailored outfit'};assert.deepEqual(extractEditorial({stop_reason:'tool_use',content:[{type:'tool_use',name:'submit_editorial',input}]}),input);assert.throws(()=>extractEditorial({stop_reason:'max_tokens',content:[]}),/EDITORIAL_TRUNCATED/);assert.throws(()=>extractEditorial({content:[{type:'text',text:'{}'}]}),/EDITORIAL_MISSING_STRUCTURED_OUTPUT/);});
+
+test('live editorial reservation cannot be consumed by private tests',()=>{
+ const {editorialReservationId}=require('../src/services/PasarelaDynamicEditorialV2');
+ const now=new Date('2026-12-02T23:00:00Z');
+ assert.equal(editorialReservationId(now,false),'2026-12-02:18');
+ assert.equal(editorialReservationId(now,true),'live-ai:2026-12-02:18');
+});

@@ -2,7 +2,13 @@
 const {createHash}=require('node:crypto');
 const {decodeEditorialJPEG}=require('./PasarelaJPEGDecodeV1');
 const {composeEditorialLayout:compose}=require('./PasarelaEditorialLayoutV2');
-const {windowId}=require('./PasarelaDynamicEditorialV2');
+const LIVE_PILOT_KEY='LIVE-PILOT-1';
+function imageAttemptKey(env=process.env){return env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?LIVE_PILOT_KEY:'PILOT-1';}
+async function imageAttemptAvailable(pool,env=process.env){
+ if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)return false;
+ await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
+ return !(await pool.query('SELECT day FROM pasarela_ai_editorial_attempts_v1 WHERE day=$1',[imageAttemptKey(env)])).rowCount;
+}
 const MODEL='gpt-image-2.5-flare';
 const CREDIT='Imagen editorial ilustrativa generada con IA';
 const MAX={match:25,editorial:25,composition:15,styling:15,lighting:10,realism:10};
@@ -27,16 +33,16 @@ async function checkModelAccess({apiKey=process.env.OPENAI_API_KEY,fetcher=fetch
 }
 async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=new Date()}={}){
  if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY||!pool||!draft.viralEvidence||draft.format!=='ORIGINAL_LIFESTYLE_DISCUSSION')return null;
- // Private pilot: exactly one reserved request total. Production: at most one per Dallas day.
- // Never retry uncertain requests. The production switch is independent of generation.
- const day=env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?windowId(now).split(':')[0]:'PILOT-1';
+ // One private attempt and one separately authorized live attempt total, even across days and restarts.
+ // Never retry uncertain requests. Production expansion requires a subsequent explicit change.
+ const day=imageAttemptKey(env);
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
  const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING day",[day]);
  if(!lock.rowCount)return null;
  const set=async status=>{await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET status=$2 WHERE day=$1',[day,status]);console.log(JSON.stringify({status}));};
  let stage='IMAGE_REQUEST';
  try{
- const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(180000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque',prompt:artBrief(draft)})});
+ const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque',prompt:artBrief(draft)})});
  if(!res.ok){let code='';try{const e=await res.json();if(typeof e.error?.code==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(e.error.code))code='_'+e.error.code;}catch{}await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status+code);return null;}
  stage='IMAGE_RESPONSE';
  const data=await res.json(),b64=data.data?.[0]?.b64_json;
@@ -67,4 +73,4 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
 async function requestVisionReview({draft,apiKey,fetcher=fetch,imageBytes,mediaType}){
  return fetcher('https://api.anthropic.com/v1/messages',{method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:600,system:'You are a strict luxury fashion magazine art director. Reject generic stock aesthetics, wrong colors or garments, weak styling, malformed anatomy or text, and misleading depictions. Judge the actual image against the supplied headline. Use the tool only. Scores must be conservative; reject when uncertain.',tools:[{name:'review_image',description:'Strict visual evaluation',input_schema:{type:'object',properties:{...Object.fromEntries(Object.entries(MAX).map(([k,maximum])=>[k,{type:'integer',minimum:0,maximum}])),matchesTheme:{type:'boolean'},editorialQuality:{type:'boolean'},noCriticalDefects:{type:'boolean'}},required:[...Object.keys(MAX),'matchesTheme','editorialQuality','noCriticalDefects'],additionalProperties:false}}],tool_choice:{type:'tool',name:'review_image',disable_parallel_tool_use:true},messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:mediaType,data:imageBytes.toString('base64')}},{type:'text',text:JSON.stringify({headline:draft.headline,subject:draft.imageQuery})}]}]})});
 }
-module.exports={artBrief,evaluate,renderAIEditorial,MODEL,checkModelAccess,requestVisionReview};
+module.exports={artBrief,evaluate,renderAIEditorial,MODEL,checkModelAccess,requestVisionReview,imageAttemptKey,imageAttemptAvailable};

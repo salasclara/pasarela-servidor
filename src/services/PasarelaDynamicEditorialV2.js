@@ -6,6 +6,7 @@ function windowId(now=new Date()){
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
  const h=Number(parts.hour);return parts.year+'-'+parts.month+'-'+parts.day+':'+(h<9?9:h<12?12:h<15?15:h<18?18:21);
 }
+function editorialReservationId(now,live=false){return (live?'live-ai:':'')+windowId(now);}
 function selectSeeds({opportunities=[],candidates=[]},now=Date.now()){
  const seeds=[];
  for(const x of opportunities){
@@ -47,7 +48,7 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  const recent=await pool.query("SELECT theme,caption,created_at FROM pasarela_viral_outbox_v1 WHERE status IN ('PREVIEW','RESERVED','FEED_SENT','PUBLISHED','RECONCILE_REQUIRED') AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 100");
  const used=new Set(recent.rows.filter(r=>now.getTime()-new Date(r.created_at).getTime()<86400000).map(r=>normalize(r.theme)));
  const options=seeds.filter(s=>!used.has(normalize(s.theme))).slice(0,5);if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
- const window=windowId(now);
+ const window=editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes');
  let lock=await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window]);
  // One migration recovery only for the observed invalid response on Dec 1 at 15:23 Dallas.
  if(!lock.rowCount&&window==='2026-12-01:18')lock=await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window+':format-recovery']);
@@ -62,4 +63,4 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  if(recent.rows.some(r=>normalize(r.caption)===normalize(draft.caption)||similarCaption(r.caption,draft.caption)))return {status:'DUPLICATE_CAPTION',drafts:[]};
  if(seed.viralEvidence){draft.viralEvidence=seed.viralEvidence;draft.caption+='\n\nTema de actualidad detectado en: '+seed.viralEvidence.source;} return {status:'DYNAMIC_READY',drafts:[draft]};
 }
-module.exports={generate,selectSeeds,validate,windowId,similarCaption,extractEditorial};
+module.exports={generate,selectSeeds,validate,windowId,similarCaption,extractEditorial,editorialReservationId};

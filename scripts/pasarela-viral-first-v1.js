@@ -26,7 +26,10 @@ async function main(){
  try{measured=await require('../src/services/PasarelaMeasuredViralV1').discoverMeasured({pool});}catch{measured={status:'MEASURED_DISCOVERY_FAILED',seeds:[]};}
  if(measured.status!=='ALREADY_OBSERVED')await pool.query("INSERT INTO pasarela_measured_health_v1(id,status,measured_count,above_threshold,qualified_count,observed_at) VALUES(1,$1,$2,$3,$4,now()) ON CONFLICT(id) DO UPDATE SET status=EXCLUDED.status,measured_count=EXCLUDED.measured_count,above_threshold=EXCLUDED.above_threshold,qualified_count=EXCLUDED.qualified_count,observed_at=EXCLUDED.observed_at",[measured.status,measured.measuredCount??null,measured.aboveThreshold??null,measured.seeds.length]);
  console.log(JSON.stringify({status:'MEASURED_RADAR',result:measured.status,measuredCount:measured.measuredCount??null,qualifiedCount:measured.seeds.length}));
- if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'&&process.env.PASARELA_AI_EDITORIAL_ENABLED==='yes'){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
+ if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'&&process.env.PASARELA_AI_EDITORIAL_ENABLED==='yes'){
+ if(await require('../src/services/PasarelaAIEditorialV1').imageAttemptAvailable(pool)){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
+ else dynamicStatus='LIVE_IMAGE_PILOT_NOT_ENABLED_OR_SPENT';
+ }
  }catch{dynamicStatus='DYNAMIC_GENERATION_FAILED';}finally{await pool.end();}
  }
 

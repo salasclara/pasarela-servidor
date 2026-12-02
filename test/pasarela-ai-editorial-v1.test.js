@@ -31,3 +31,19 @@ test('model diagnostic only requests metadata; no paid image request',async()=>{
  assert.equal(await checkModelAccess({apiKey:'test',fetcher:async(url,opt)=>{assert.equal(opt.method,'GET');assert.equal(url,'https://api.openai.com/v1/models/'+MODEL);return {ok:true,json:async()=>({id:MODEL})};}}),'MODEL_METADATA_OK');
  assert.equal(await checkModelAccess({apiKey:'test',fetcher:async()=>({ok:false,status:403})}),'MODEL_ACCESS_HTTP_403');
 });
+
+test('live budget is one total reservation, never replenished by the calendar',async()=>{
+ const {imageAttemptKey,imageAttemptAvailable}=require('../src/services/PasarelaAIEditorialV1');
+ const env={PASARELA_AI_EDITORIAL_ENABLED:'yes',PASARELA_AI_EDITORIAL_PUBLISH_ENABLED:'yes',OPENAI_API_KEY:'test',ANTHROPIC_API_KEY:'test'};
+ assert.equal(imageAttemptKey(env),'LIVE-PILOT-1');
+ assert.equal(imageAttemptKey({...env,PASARELA_AI_EDITORIAL_PUBLISH_ENABLED:'no'}),'PILOT-1');
+ let used=false,calls=0;
+ const pool={query:async(sql,args)=>{if(sql.startsWith('SELECT day'))return {rowCount:used?1:0};if(sql.startsWith('INSERT')){assert.equal(args[0],'LIVE-PILOT-1');if(used)return {rowCount:0};used=true;}return {rowCount:1};}};
+ assert.equal(await imageAttemptAvailable(pool,env),true);
+ const draft={headline:'Moda de invierno',caption:'Texto',imageQuery:'winter clothing',format:'ORIGINAL_LIFESTYLE_DISCUSSION',viralEvidence:{provider:'YouTube Data API'}};
+ const fetcher=async()=>{calls++;return {ok:false,status:429,json:async()=>({error:{code:'rate_limit'}})};};
+ assert.equal(await renderAIEditorial(draft,{pool,env,fetcher,now:new Date('2026-12-02T23:00:00Z')}),null);
+ assert.equal(await imageAttemptAvailable(pool,env),false);
+ assert.equal(await renderAIEditorial(draft,{pool,env,fetcher,now:new Date('2026-12-03T23:00:00Z')}),null);
+ assert.equal(calls,1);
+});
