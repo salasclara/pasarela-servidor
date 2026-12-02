@@ -23,5 +23,12 @@ async function stageReviewedWebArticle({entry,media,store,fetchImpl=globalThis.f
  const facebook=await store.enqueue(fb);const instagram=await store.enqueue(ig);
  return {facebook,instagram,facebookKey:fb.idempotencyKey,instagramKey:ig.idempotencyKey};
 }
-module.exports={stageReviewedWebArticle};
+// Uses the reviewed visual evidence written by the HOME publisher.
+async function stageFromReviewedFeed({entry,store,fetchImpl=globalThis.fetch}={}){
+ const v=entry?.visual;
+ if(!v||v.rightsReviewed!==true)throw Error('Reviewed feed image required');
+ return stageReviewedWebArticle({entry,store,fetchImpl,media:{url:v.url,sha256:v.sha256,
+  editorialApproved:true,rightsReviewed:true,reviewedBy:v.reviewedBy,reviewedAt:v.reviewedAt}});
+}
+module.exports={stageReviewedWebArticle,stageFromReviewedFeed};
 
