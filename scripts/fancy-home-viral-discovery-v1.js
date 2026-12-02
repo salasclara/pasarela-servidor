@@ -109,8 +109,6 @@ async function runFancyHomeDiscovery({
       if (!selected.visual) return { ...summary, status: selected.status, draft: proposal.draft, draftSaved: false, visual: null };
       proposal.visual = selected.visual;
     }
-    if (env.FANCY_HOME_SAVE_REVIEW === 'yes' && env.FANCY_HOME_REVIEW_PUBLIC_CONFIRM !== 'GUARDAR-EN-RAMA-GITHUB-PUBLICA')
-      throw Error('FANCY_HOME_REVIEW_PUBLIC_CONFIRM must acknowledge public review-branch visibility');
     if (env.FANCY_HOME_SAVE_REVIEW !== 'yes')
       return { ...summary, draft: proposal?.draft || null, visual: proposal?.visual ? { ...proposal.visual, imageBase64: undefined } : null, draftSaved: false };
     if (!env.FANCY_EDITORIAL_GITHUB_TOKEN) throw Error('FANCY_EDITORIAL_GITHUB_TOKEN required to save review draft');
