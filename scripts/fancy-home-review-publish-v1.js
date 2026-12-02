@@ -5,7 +5,7 @@ const { approveDraft, buildArticleUrl, publishApprovedArticle } = require('../sr
 const { createGitHubWebAdapter, normalizeVisual } = require('../src/services/FancyGitHubWebAdapterV1');
 const { createFancyFeedUpdater } = require('../src/services/FancyWebFeedPublisherV1');
 const { validateHomeArticle } = require('../src/services/FancyHomeViralEditorialV1');
-const REVIEW_REPO = 'salasclara/pasarela-servidor';
+const REVIEW_REPO = 'salasclara/fancy-by-roxette-web';
 const REVIEW_BRANCH = 'fancy-editorial-drafts';
 const SOCIAL_CONFIRM = slug => 'APROBAR-REDES-FANCY:' + slug;
 const WEB_CONFIRM = slug => 'PUBLICAR-FANCY-HOME:' + slug;
