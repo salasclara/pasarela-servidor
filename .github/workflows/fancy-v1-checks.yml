@@ -94,6 +94,7 @@ jobs:
           node test/fancy-web-first-router-preview.test.js
           node test/fancy-web-first-clock-preview.test.js
           node test/fancy-web-social-staging-preview.test.js
+          node test/fancy-home-visual-review-continuity.test.js
       - name: Verify manual publishing runner remains dry-run
         env:
           FANCY_APPROVED_BY: ci-validation

@@ -61,7 +61,7 @@ function approveReviewedProposal(proposal) {
   const draft = validateHomeArticle(proposal.draft);
   const article = approveDraft(draft, review);
   const visual = normalizeVisual(proposal.visual);
-  article.visual = { ...visual, mimeType: proposal.visual.mimeType,
+  article.visual = { ...visual, rightsReviewed: true, mimeType: proposal.visual.mimeType,
     imageBase64: proposal.visual.imageBase64, imageSha256: proposal.visual.imageSha256 };
   if (!article.visual) throw Error('A licensed, reviewed hero image is required before web publication');
   article.discovery = proposal.discovery;
