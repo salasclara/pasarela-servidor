@@ -32,5 +32,19 @@ Required credentials are supplied only as server environment variables: `YOUTUBE
 
 The YouTube discovery uses the existing threshold of 100,000 views and requires increases in both views and engagement between observations. The Fancy HOME profile has a separate 30-minute observation lock and separate PostgreSQL tables. No new paid provider was added. Claude runs only when explicitly enabled and processes at most one qualified article per run.
 
-## Not yet part of this slice
-The existing Fancy photo selection/rights workflow, public web publisher, Facebook bridge, and analytics are not called by this discovery script. Article/image review and public publication remain separate steps. Before connecting this to an automated worker, validate its sources and outputs, verify the current image rights path, and run an approved end-to-end pilot on a new article. Do not enable recurring discovery or social sending from this branch.
+## Reviewed web publication continuation
+
+A separate one-shot publisher now connects a reviewed HOME proposal to Fancy's existing GitHub/Vercel publisher:
+- `scripts/fancy-home-review-publish-v1.js` reads a JSON proposal from the `fancy-editorial-drafts` branch.
+- It requires a reviewer identity, approval timestamp, product check, image-rights check, affiliate disclosure check, and a valid visual record before it can publish.
+- Dry-run is the default. A live page write requires `FANCY_HOME_WEB_LIVE=yes`, a slug-matched confirmation, and the server-side Fancy web token.
+- The page includes the reviewed image, alternative text, credit, canonical metadata, and Open Graph image. The publisher waits for the exact HTML revision to appear publicly before adding it to `editorial-feed.json`.
+- Social approval has its own flag and exact slug confirmation. The script only marks the feed entry eligible; it never sends to Meta. The existing idempotent bridge and its independent send lock remain separate.
+
+The Fancy web repository has a companion draft PR that renders verified feed images in HOME article cards. It is not merged or deployed.
+
+## Remaining integration boundary
+
+The review record must currently contain a `visual` object with `url`, `sourceUrl`, `alt`, `credit`, and `rightsReviewed: true`. The web layer validates the allowed Fancy/Pexels hosts and checks that the image is reachable. Automatic image selection through the Fancy Visual Engine is not wired because that engine's source/API is not present in the two repositories reviewed. No image-selection code was duplicated.
+
+No change connects discovery to a scheduled worker. No deployment, public article write, Meta post, or analytics collection was run from this branch. The radar integration remains in a draft PR against the isolated Pasarela radar branch; it does not change `main` or Pasarela's active schedule.
