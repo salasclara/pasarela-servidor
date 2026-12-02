@@ -28,8 +28,7 @@ function createFancyFeedUpdater({token,repo='salasclara/fancy-by-roxette-web',br
      if(existing.status==='published'&&existing.title===a.title)return {added:false,alreadyListed:true,slug:a.slug};
      throw new Error('Article slug already exists in editorial feed; manual review required');
    }
-   const visual=normalizeVisual(article.visual);
-   if(!visual)throw new Error('An approved HOME visual is required before listing a new article');
+   const visual=article.visual?normalizeVisual(article.visual):null;
    const socialApproved=article.distributionApproved===true;
    if(socialApproved&&(!Number.isSafeInteger(article.revision)||article.revision<1))
      throw new Error('Social approval requires positive revision');
