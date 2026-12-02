@@ -4,21 +4,23 @@ const {enhanceEditorialCanvas}=require('./PasarelaFashionEnhancementV1');
 function safePhoto(p){
  try{const u=new URL(p.src.large2x||p.src.large),page=new URL(p.url);return Number.isSafeInteger(p.id)&&u.protocol==='https:'&&u.hostname==='images.pexels.com'&&!u.username&&!u.password&&!u.port&&page.protocol==='https:'&&page.hostname==='www.pexels.com'&&p.width>=800&&p.height>=800&&typeof p.photographer==='string'&&p.photographer.trim()&&typeof p.alt==='string'&&p.alt.trim();}catch{return false;}
 }
-async function getPhoto(query,{pool,fetcher=fetch,apiKey=process.env.PEXELS_API_KEY}={}){
+async function getPhoto(query,{pool,fetcher=fetch,apiKey=process.env.PEXELS_API_KEY,brand='pasarela'}={}){
  if(!apiKey||!pool||typeof query!=='string'||!query.trim()||query.length>90)return null;
- await pool.query("CREATE TABLE IF NOT EXISTS pasarela_photo_used_v2 (id bigint PRIMARY KEY, source text NOT NULL, photographer text NOT NULL, used_at timestamptz DEFAULT now())");
+ if(!/^[a-z0-9_]+$/.test(brand))throw Error('INVALID_PHOTO_BRAND');
+ const photoTable=brand==='pasarela'?'pasarela_photo_used_v2':'pasarela_photo_used_'+brand+'_v2';
+ await pool.query('CREATE TABLE IF NOT EXISTS '+photoTable+' (id bigint PRIMARY KEY, source text NOT NULL, photographer text NOT NULL, used_at timestamptz DEFAULT now())');
  const url=new URL('https://api.pexels.com/v1/search');url.searchParams.set('query',query);url.searchParams.set('orientation','portrait');url.searchParams.set('per_page','12');
  const res=await fetcher(url,{headers:{Authorization:apiKey},redirect:'error',signal:AbortSignal.timeout(15000)});if(!res.ok)return null;
  const data=await res.json();
  for(const p of rankPhotos(data.photos||[],query).slice(0,5)){
- const exists=await pool.query('SELECT id FROM pasarela_photo_used_v2 WHERE id=$1',[p.id]);if(exists.rowCount)continue;
+ const exists=await pool.query('SELECT id FROM '+photoTable+' WHERE id=$1',[p.id]);if(exists.rowCount)continue;
  const response=await fetcher(p.src.large2x||p.src.large,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!response.ok)continue;
  const length=Number(response.headers.get('content-length'));if(length>12000000)continue;
  const reader=response.body.getReader();let size=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>12000000){await reader.cancel();break;}chunks.push(Buffer.from(value));}if(size>12000000)continue;
  const buffer=Buffer.concat(chunks);if(buffer[0]!==255||buffer[1]!==216||buffer[2]!==255)continue;
  const image=await loadImage(buffer);if(!image.width||!image.height||image.width*image.height>40000000)continue;
- const reservation=await pool.query('INSERT INTO pasarela_photo_used_v2(id,source,photographer) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id',[p.id,p.url,p.photographer]);if(!reservation.rowCount)continue;
- return {image,source:p.url,photographer:p.photographer.slice(0,100),id:p.id};
+ const reservation=await pool.query('INSERT INTO '+photoTable+'(id,source,photographer) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id',[p.id,p.url,p.photographer]);if(!reservation.rowCount)continue;
+ return {image,source:p.url,imageUrl:p.src.large2x||p.src.large,alt:p.alt.slice(0,240),photographer:p.photographer.slice(0,100),id:p.id};
  }
  return null;
 }
@@ -68,4 +70,4 @@ async function renderEditorialPhoto(draft,options){
  const photo=await getPhoto(draft.imageQuery,options);if(!photo)return null;
  return {feed:compose(photo,draft.headline,1080,1350),story:compose(photo,draft.headline,1080,1920),credit:'Foto ilustrativa: '+photo.photographer+' / Pexels',source:photo.source};
 }
-module.exports={safePhoto,rankPhotos,compose,renderEditorialPhoto};
+module.exports={safePhoto,rankPhotos,getPhoto,compose,renderEditorialPhoto};
