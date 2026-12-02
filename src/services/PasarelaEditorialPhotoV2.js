@@ -1,5 +1,6 @@
 'use strict';
 const {createCanvas,loadImage}=require('@napi-rs/canvas');
+const {enhanceEditorialCanvas}=require('./PasarelaFashionEnhancementV1');
 function safePhoto(p){
  try{const u=new URL(p.src.large2x||p.src.large),page=new URL(p.url);return Number.isSafeInteger(p.id)&&u.protocol==='https:'&&u.hostname==='images.pexels.com'&&!u.username&&!u.password&&!u.port&&page.protocol==='https:'&&page.hostname==='www.pexels.com'&&p.width>=800&&p.height>=800&&typeof p.photographer==='string'&&p.photographer.trim()&&typeof p.alt==='string'&&p.alt.trim();}catch{return false;}
 }
@@ -38,6 +39,8 @@ function compose(photo,headline,w,h){
  const canvas=createCanvas(w,h),ctx=canvas.getContext('2d');
  const scale=Math.max(w/photo.image.width,h/photo.image.height);
  ctx.drawImage(photo.image,(w-photo.image.width*scale)/2,(h-photo.image.height*scale)/2,photo.image.width*scale,photo.image.height*scale);
+ // Enhance the photograph only, before typography and brand overlays.
+ try{enhanceEditorialCanvas(ctx,w,h);}catch{console.log(JSON.stringify({status:'PHOTO_ENHANCEMENT_FALLBACK'}));}
  const gradient=ctx.createLinearGradient(0,h*.42,0,h);
  gradient.addColorStop(0,'rgba(35,21,47,0)');gradient.addColorStop(.55,'rgba(35,21,47,.88)');gradient.addColorStop(1,'#23152f');
  ctx.fillStyle=gradient;ctx.fillRect(0,h*.42,w,h*.58);
