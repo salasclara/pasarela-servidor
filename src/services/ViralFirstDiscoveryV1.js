@@ -53,7 +53,8 @@ async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20,ex
  const exploratory=exploratoryThemes.filter(t=>t?.brand===brand.id&&t.priority==='EXPLORATORY_ONLY'&&typeof t.term==='string'&&t.signals?.some(s=>s.evidence==='RELATED_KEYWORD'&&s.provider==='TikTok Social MCP')&&Number.isFinite(Date.parse(t.observedAt))&&now-Date.parse(t.observedAt)>=0&&now-Date.parse(t.observedAt)<=86400000).filter(t=>/\b(miss universe|miss universo|red carpet|fashion show|fashion week|old money)\b/.test(normalize(t.term))).slice(0,5);
  for(const t of exploratory){const k=normalize(t.term);if(!combined.has(k))combined.set(k,{term:t.term,traffic:null,signals:t.signals,exploratoryOnly:true});}
  const allThemes=[...combined.values()].sort((a,b)=>Number(!!a.exploratoryOnly)-Number(!!b.exploratoryOnly)).slice(0,maxThemes);
- diagnostic.push({provider:'TikTok Social MCP',count:external.length,exploratoryCount:exploratory.length});\n diagnostic.push({provider:'YouTube Data API',measuredGrowthTopics:measured.length});
+ diagnostic.push({provider:'TikTok Social MCP',count:external.length,exploratoryCount:exploratory.length});
+ diagnostic.push({provider:'YouTube Data API',measuredGrowthTopics:measured.length});
  const themes=allThemes.filter(t=>!excluded.test(normalize(t.term))),researched=[];
  const excludedThemes=allThemes.filter(t=>excluded.test(normalize(t.term))).map(t=>t.term);
  // Query each already-trending topic with the brand angle; do not start from generic articles.
