@@ -4,6 +4,7 @@ const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const profiles=Object.freeze({
  pasarela:{match:/\b(moda|fashion|zara|old money|louis vuitton|miss universe|miss universo|red carpet|alfombra roja|beauty|belleza|runway|makeup|vestidos?|outfits?)\b/,exclude:/\b(gta|fortnite|gaming|hotel|resort|coupon|nfl)\b/},
  fancy:{match:/\b(home decor|home organization|kitchen organization|pantry|cleaning hacks|home reset|storage ideas|interior design|organizacion del hogar|decoracion|old money|zara|fashion)\b/,exclude:/\b(gta|fortnite|gaming|hotel|resort)\b/}
+ fancy_home:{match:/\b(home decor|home organization|kitchen organization|pantry organization|cleaning hacks|home reset|storage ideas|small space organization|closet organization|laundry room|home improvement|organizacion del hogar|organizacion de cocina|despensa|limpieza del hogar|decoracion del hogar|organizar espacios)\b/,exclude:/\b(gta|fortnite|gaming|hotel|resort|fashion|moda|makeup|maquillaje|beauty|belleza|zara|old money|miss universe)\b/}
 });
 function unpack(row){
  if(!row?.ok||row.truncated)return [];
