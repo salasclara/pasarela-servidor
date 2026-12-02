@@ -59,7 +59,7 @@ function compose(photo,headline,w,h){
  const lineHeight=Math.round(size*1.18);let y=bottom-120-(lines.length-1)*lineHeight;
  ctx.fillStyle='#fff';for(const l of lines){ctx.fillText(l,w/2,y,w-170);y+=lineHeight;}
  ctx.fillStyle='#78b843';ctx.fillRect(w/2-110,bottom-90,220,6);
- ctx.fillStyle='#fff';ctx.font='24px sans-serif';ctx.fillText('Foto ilustrativa: '+photo.photographer+' / Pexels',w/2,bottom-46,w-140);
+ ctx.fillStyle='#fff';ctx.font='24px sans-serif';ctx.fillText((photo.credit||'Foto ilustrativa: '+photo.photographer+' / Pexels'),w/2,bottom-46,w-140);
  return canvas.toBuffer('image/png');
 }
 async function renderEditorialPhoto(draft,options){

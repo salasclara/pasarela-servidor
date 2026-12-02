@@ -26,7 +26,7 @@ async function main(){
  try{measured=await require('../src/services/PasarelaMeasuredViralV1').discoverMeasured({pool});}catch{measured={status:'MEASURED_DISCOVERY_FAILED',seeds:[]};}
  if(measured.status!=='ALREADY_OBSERVED')await pool.query("INSERT INTO pasarela_measured_health_v1(id,status,measured_count,above_threshold,qualified_count,observed_at) VALUES(1,$1,$2,$3,$4,now()) ON CONFLICT(id) DO UPDATE SET status=EXCLUDED.status,measured_count=EXCLUDED.measured_count,above_threshold=EXCLUDED.above_threshold,qualified_count=EXCLUDED.qualified_count,observed_at=EXCLUDED.observed_at",[measured.status,measured.measuredCount??null,measured.aboveThreshold??null,measured.seeds.length]);
  console.log(JSON.stringify({status:'MEASURED_RADAR',result:measured.status,measuredCount:measured.measuredCount??null,qualifiedCount:measured.seeds.length}));
- if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
+ if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'&&process.env.PASARELA_AI_EDITORIAL_ENABLED==='yes'){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
  }catch{dynamicStatus='DYNAMIC_GENERATION_FAILED';}finally{await pool.end();}
  }
 
@@ -47,11 +47,11 @@ async function main(){
  console.log(JSON.stringify({status:'EDITORIAL_V2',dynamicStatus}));
  const {prepareTrendPreview}=require('../src/services/PasarelaTrendPreviewV1');
  let preview;
- if(process.env.PEXELS_API_KEY&&process.env.TIKTOK_MCP_DATABASE_URL){
+ if(process.env.PASARELA_AI_EDITORIAL_ENABLED==='yes'&&process.env.TIKTOK_MCP_DATABASE_URL){
  const {Pool}=require('pg');const photoPool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
- try{const {renderEditorialPhoto}=require('../src/services/PasarelaEditorialPhotoV2');preview=await prepareTrendPreview(editorial,{requireMeasuredPhoto:true,photoRenderer:draft=>renderEditorialPhoto(draft,{pool:photoPool}),skipKey:async key=>{const q=await photoPool.query("SELECT key FROM pasarela_viral_outbox_v1 WHERE key=$1 AND (status<>'PREVIEW' OR feed IS NOT NULL)",[key]);return !!q.rowCount;}});}finally{await photoPool.end();}
+ try{const {renderAIEditorial}=require('../src/services/PasarelaAIEditorialV1');preview=await prepareTrendPreview(editorial,{requireMeasuredPhoto:true,requireAIEditorial:true,photoRenderer:draft=>renderAIEditorial(draft,{pool:photoPool}),skipKey:async key=>{const q=await photoPool.query("SELECT key FROM pasarela_viral_outbox_v1 WHERE key=$1 AND (status<>'PREVIEW' OR feed IS NOT NULL)",[key]);return !!q.rowCount;}});}finally{await photoPool.end();}
  }else preview=await prepareTrendPreview(editorial,{requireMeasuredPhoto:true});
- console.log(JSON.stringify({status:'VISUAL_V2',photos:preview.items.filter(i=>i.feed.rights==='PEXELS_ILLUSTRATIVE_LICENSE').length,graphics:preview.items.filter(i=>i.feed.rights==='ORIGINAL_BRANDED_GRAPHIC').length,dynamicStatus}));
+ console.log(JSON.stringify({status:'VISUAL_V2',photos:preview.items.filter(i=>i.feed.rights==='AI_EDITORIAL_V1').length,graphics:preview.items.filter(i=>i.feed.rights==='ORIGINAL_BRANDED_GRAPHIC').length,dynamicStatus}));
  const production={...preview,items:preview.items.map(({story,feed,...item})=>({...item,feed:{mimeType:feed.mimeType,width:feed.width,height:feed.height,rights:feed.rights,bytes:feed.buffer.length},story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
  let outbox={status:'NOT_CONFIGURED',items:[]};
  if(process.env.TIKTOK_MCP_DATABASE_URL){

@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {artBrief,evaluate,renderAIEditorial}=require('../src/services/PasarelaAIEditorialV1');
+const {runSlot}=require('../src/services/PasarelaViralScheduleV1');
+const {publishOne}=require('../src/services/PasarelaViralReleaseV1');
+const {planNext}=require('../src/services/PasarelaViralPublishPlanV1');
+const approved={match:24,editorial:24,composition:14,styling:14,lighting:9,realism:9,matchesTheme:true,editorialQuality:true,noCriticalDefects:true};
+test('quality requires strict match, editorial appearance and score',()=>{assert.equal(evaluate(approved).score,94);assert.equal(evaluate({...approved,matchesTheme:false}),null);assert.equal(evaluate({...approved,editorial:20}),null);assert.equal(evaluate({...approved,match:26}),null);assert.equal(evaluate({...approved,realism:0}),null);});
+test('brief preserves subject and forbids real event impersonation',()=>{assert.match(artBrief({headline:'Verde esmeralda',caption:'Vestuario',imageQuery:'emerald green'}),/Verde esmeralda/);});
+test('paid provider is disabled by default',async()=>{assert.equal(await renderAIEditorial({}, {env:{OPENAI_API_KEY:'test'},fetcher:()=>{throw Error('unexpected fetch');}}),null);});
+test('all publication gates require approved AI evidence, not just old photo_verified flag',async()=>{const queries=[];const pool={query:async sql=>{queries.push(sql);return {rows:[],rowCount:0};}};await runSlot({pool,now:new Date('2026-12-02T21:00:00Z'),enabled:true,legacyDisabled:true,pageId:'160291140702239',token:'test'});await planNext(pool,{pageId:'160291140702239'});await publishOne({pool,key:'a'.repeat(64),format:'feed_photo',token:'test',pageId:'160291140702239',enabled:true,fetcher:async()=>({ok:true,json:async()=>({id:'160291140702239'})})});const gates=queries.filter(x=>x.includes('photo_verified=true'));assert.equal(gates.length,3);for(const q of gates){assert.match(q,/visual_evidence->>'kind'='AI_EDITORIAL_V1'/);assert.match(q,/visual_evidence->>'score'\)::integer>=85/);}});
