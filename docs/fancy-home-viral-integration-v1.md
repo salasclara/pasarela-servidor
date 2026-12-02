@@ -32,19 +32,24 @@ Required credentials are supplied only as server environment variables: `YOUTUBE
 
 The YouTube discovery uses the existing threshold of 100,000 views and requires increases in both views and engagement between observations. The Fancy HOME profile has a separate 30-minute observation lock and separate PostgreSQL tables. No new paid provider was added. Claude runs only when explicitly enabled and processes at most one qualified article per run.
 
-## Reviewed web publication continuation
+## Pexels and reviewed web publication
 
-A separate one-shot publisher now connects a reviewed HOME proposal to Fancy's existing GitHub/Vercel publisher:
+When `FANCY_HOME_PEXELS_ENABLED=yes` and a Pexels key plus private PostgreSQL connection are configured, the one-shot discovery runner:
+- Reuses the existing Pexels search/ranking logic and local photo enhancement.
+- Uses a brand-specific photo-use table, so it cannot reserve or alter Pasarela's photo rotation.
+- Adds a cropped 1200×630 JPEG, source URL, photographer credit, alt text, and image hash to the Fancy review proposal. Rights remain unapproved until a reviewer marks them reviewed.
+
+A separate one-shot publisher connects that proposal to Fancy's existing GitHub/Vercel publisher:
 - `scripts/fancy-home-review-publish-v1.js` reads a JSON proposal from the `fancy-editorial-drafts` branch.
-- It requires a reviewer identity, approval timestamp, product check, image-rights check, affiliate disclosure check, and a valid visual record before it can publish.
-- Dry-run is the default. A live page write requires `FANCY_HOME_WEB_LIVE=yes`, a slug-matched confirmation, and the server-side Fancy web token.
-- The page includes the reviewed image, alternative text, credit, canonical metadata, and Open Graph image. The publisher waits for the exact HTML revision to appear publicly before adding it to `editorial-feed.json`.
-- Social approval has its own flag and exact slug confirmation. The script only marks the feed entry eligible; it never sends to Meta. The existing idempotent bridge and its independent send lock remain separate.
+- It requires a reviewer identity, approval timestamp, product check, image-rights check, affiliate disclosure check, and the reviewed visual record.
+- Dry-run is the default. A live write requires `FANCY_HOME_WEB_LIVE=yes`, slug-matched confirmation, and the server-side Fancy web token.
+- The image is uploaded to Fancy's web repository and verified against its SHA-256 before the article is published. The publisher then checks the public article HTML and updates `editorial-feed.json`.
+- Social approval has a separate flag and exact slug confirmation. The script only marks the feed entry eligible; it never sends to Meta. The existing idempotent bridge and its separate send lock remain unchanged.
 
-The Fancy web repository has a companion draft PR that renders verified feed images in HOME article cards. It is not merged or deployed.
+A companion draft PR in the Fancy web repository renders verified feed images in HOME cards. It is not merged or deployed.
 
 ## Remaining integration boundary
 
-The review record must currently contain a `visual` object with `url`, `sourceUrl`, `alt`, `credit`, and `rightsReviewed: true`. The web layer validates the allowed Fancy/Pexels hosts and checks that the image is reachable. Automatic image selection through the Fancy Visual Engine is not wired because that engine's source/API is not present in the two repositories reviewed. No image-selection code was duplicated.
+Image search and composition now reuse the Pexels and local enhancement modules in the server. A reviewer still has to check image relevance and rights. No automatic worker is connected, so discovery and draft generation remain one-shot. Analytics continue through the existing Fancy modules after a real post; no post or analytics collection was run from this branch.
 
-No change connects discovery to a scheduled worker. No deployment, public article write, Meta post, or analytics collection was run from this branch. The radar integration remains in a draft PR against the isolated Pasarela radar branch; it does not change `main` or Pasarela's active schedule.
+The radar integration remains in a draft PR against the isolated Pasarela radar branch; it does not change `main` or Pasarela's active schedule.
