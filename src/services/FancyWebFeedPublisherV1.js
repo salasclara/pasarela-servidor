@@ -32,7 +32,7 @@ function createFancyFeedUpdater({token,repo='salasclara/fancy-by-roxette-web',br
    const socialApproved=article.distributionApproved===true;
    if(socialApproved&&(!Number.isSafeInteger(article.revision)||article.revision<1))
      throw new Error('Social approval requires positive revision');
-   const entry={...a,status:'published',url:article.publishedUrl,reviewed_by:article.reviewed_by,approved_at:article.approved_at,
+   const entry={...a,...(visual?{visual}:{}),status:'published',url:article.publishedUrl,reviewed_by:article.reviewed_by,approved_at:article.approved_at,
      revision:socialApproved?article.revision:null,distributionApproved:socialApproved};
    const next={...feed,articles:[entry,...feed.articles]};
    const saved=await fetchImpl(api,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},
