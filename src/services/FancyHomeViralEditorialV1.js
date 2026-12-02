@@ -70,7 +70,7 @@ function createFancyHomeAnthropicAdapter({ apiKey, fetchImpl = globalThis.fetch,
         'Usa la evidencia solo para elegir un tema oportuno. No copies frases ni afirmes hechos que no puedas sostener.',
         'No inventes pruebas de productos, precios, descuentos, enlaces de afiliado, cifras, estadísticas, marcas, ni consejos inseguros.',
         'Redacta una guía útil y evergreen que pueda leerse por sí sola. No menciones tendencias ni el proceso de investigación.',
-        'Devuelve SOLAMENTE JSON válido con category="HOME", slug (minúsculas y guiones), title, summary, intro y sections (3 a 5 objetos heading/body).',
+        'Devuelve SOLAMENTE JSON válido con category="HOME", slug (minúsculas y guiones), title, summary, intro, imageQuery (descripción visual en inglés de máximo 90 caracteres) y sections (3 a 5 objetos heading/body).',
         'Título 20–150 caracteres, resumen 40–240, introducción 75–1500; cada sección debe aportar una recomendación concreta.',
         'Tema: ' + candidate.theme,
         'Fuentes para revisión editorial (no incluir URLs en el texto): ' + JSON.stringify(sources)
@@ -94,12 +94,14 @@ async function generateFancyHomeDraft({ candidate, adapter, now = new Date() } =
   if (!qualified) return { status: 'NO_QUALIFIED_HOME_TOPIC', proposal: null };
   if (!adapter || typeof adapter.generate !== 'function') throw Error('Editorial adapter required');
   const raw = await adapter.generate(qualified);
+  const imageQuery = clean(raw?.imageQuery).slice(0, 90);
+  if (!imageQuery || /https?:|www\\.|@|#/.test(imageQuery)) throw Error('Editorial image query is invalid');
   const draft = validateHomeArticle(raw);
   return {
     status: 'DRAFT_READY',
     proposal: {
       status: 'draft', generatedBy: 'AI', requiresEditorialReview: true,
-      distributionApproved: false, revision: null, draft,
+      distributionApproved: false, revision: null, draft, imageQuery,
       discovery: {
         brand: 'fancy_home', topic: qualified.theme, observedAt: now.toISOString(),
         signalType: 'SEARCH_AND_SOURCE_CORROBORATION',
