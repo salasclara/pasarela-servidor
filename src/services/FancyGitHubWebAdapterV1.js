@@ -5,21 +5,41 @@
 const crypto = require('node:crypto');
 const { normalizeDraft, buildArticleUrl } = require('./FancyWebPublisherV1');
 const esc = value => String(value).replace(/[&<>"']/g, x => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+
+function normalizeVisual(value){
+  if(value==null)return null;
+  if(!value||typeof value!=='object')throw new Error('Invalid reviewed visual');
+  const url=new URL(value.url),sourceUrl=new URL(value.sourceUrl);
+  const own=url.protocol==='https:'&&url.hostname==='www.fancybyroxette.com'&&url.pathname.startsWith('/images/');
+  const pexels=url.protocol==='https:'&&url.hostname==='images.pexels.com';
+  const pexelsSource=sourceUrl.protocol==='https:'&&sourceUrl.hostname==='www.pexels.com'&&sourceUrl.pathname.startsWith('/photos/');
+  const ownSource=sourceUrl.protocol==='https:'&&sourceUrl.hostname==='www.fancybyroxette.com'&&sourceUrl.pathname.startsWith('/images/');
+  if((!own&&!pexels)||(!pexelsSource&&!ownSource)||url.username||url.password||sourceUrl.username||sourceUrl.password)
+    throw new Error('Visual URL/source is not an approved Fancy or Pexels URL');
+  if(typeof value.alt!=='string'||!value.alt.trim()||value.alt.length>240||
+     typeof value.credit!=='string'||!value.credit.trim()||value.credit.length>120)
+    throw new Error('Visual alt text and credit are required');
+  if(value.rightsReviewed!==true)throw new Error('Visual rights review is required');
+  return {url:url.href,sourceUrl:sourceUrl.href,alt:value.alt.trim(),credit:value.credit.trim()};
+}
+
 function renderArticle(article) {
   const a = normalizeDraft(article);
   if (a.category !== 'HOME') throw new Error('Pilot renderer supports HOME only');
   const url = buildArticleUrl(a);
+  const visual=normalizeVisual(article.visual);
+  const visualHtml=visual?'<figure class="editorial-hero"><img src="'+esc(visual.url)+'" alt="'+esc(visual.alt)+'" loading="eager"><figcaption>'+esc(visual.credit)+' · <a href="'+esc(visual.sourceUrl)+'" rel="nofollow noopener" target="_blank">Ver fuente de la imagen</a></figcaption></figure>':'';
   const content = a.sections.map(s=>'<section><h2>'+esc(s.heading)+'</h2><p>'+esc(s.body)+'</p></section>').join('');
   const html = '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta name="robots" content="index,follow"><link rel="canonical" href="'+url+'">'+
     '<meta name="description" content="'+esc(a.summary)+'"><meta property="og:type" content="article">'+
     '<meta property="og:title" content="'+esc(a.title)+' | Fancy By Roxette"><meta property="og:description" content="'+esc(a.summary)+'">'+
-    '<meta property="og:url" content="'+url+'"><meta name="twitter:card" content="summary">'+
+    '<meta property="og:url" content="'+url+'">'+(visual?'<meta property="og:image" content="'+esc(visual.url)+'"><meta name="twitter:image" content="'+esc(visual.url)+'">':'')+'<meta name="twitter:card" content="summary">'+
     '<title>'+esc(a.title)+' | Fancy By Roxette</title>'+
     '<link rel="stylesheet" href="../../styles.css"></head><body>'+
     '<header class="header"><a class="brand" href="../../index.html">FANCY <small>BY ROXETTE</small></a></header>'+
     '<main class="story"><div class="label">HOME · FANCY JOURNAL</div><h1>'+esc(a.title)+'</h1>'+
-    '<p class="intro">'+esc(a.summary)+'</p><p>'+esc(a.intro)+'</p>'+content+
+    '<p class="intro">'+esc(a.summary)+'</p>'+visualHtml+'<p>'+esc(a.intro)+'</p>'+content+
     '<aside class="disclosure">Contenido editorial revisado. Este artículo no contiene enlaces de compra. Los productos comerciales requieren verificación y divulgación independiente.</aside>'+
     '<a class="back" href="../../index.html">← Volver a HOME</a></main>'+
     '<footer><b>FANCY BY ROXETTE</b><p><a href="../../privacidad/">Privacidad</a> · <a href="../../afiliados/">Afiliados</a> · <a href="../../contacto/">Contacto</a></p></footer></body></html>';
@@ -88,4 +108,4 @@ function createGitHubWebAdapter({token,repo='salasclara/fancy-by-roxette-web',br
   }
   return {publish,verifyPublicUrl,waitUntilPublished};
 }
-module.exports={renderArticle,createGitHubWebAdapter};
+module.exports={renderArticle,normalizeVisual,createGitHubWebAdapter};
