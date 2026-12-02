@@ -2,6 +2,7 @@
 // Fancy V1: after the HTML is verified on Vercel, list the review on HOME.
 // This module never publishes anything by itself and never touches Railway scheduler.
 const {normalizeDraft,buildArticleUrl}=require('./FancyWebPublisherV1');
+const {normalizeVisual}=require('./FancyGitHubWebAdapterV1');
 const FEED_PATH='editorial-feed.json';
 function createFancyFeedUpdater({token,repo='salasclara/fancy-by-roxette-web',branch='main',fetchImpl=globalThis.fetch,dryRun=true}={}){
  if(typeof fetchImpl!=='function')throw new TypeError('fetch required');
@@ -27,6 +28,8 @@ function createFancyFeedUpdater({token,repo='salasclara/fancy-by-roxette-web',br
      if(existing.status==='published'&&existing.title===a.title)return {added:false,alreadyListed:true,slug:a.slug};
      throw new Error('Article slug already exists in editorial feed; manual review required');
    }
+   const visual=normalizeVisual(article.visual);
+   if(!visual)throw new Error('An approved HOME visual is required before listing a new article');
    const socialApproved=article.distributionApproved===true;
    if(socialApproved&&(!Number.isSafeInteger(article.revision)||article.revision<1))
      throw new Error('Social approval requires positive revision');
