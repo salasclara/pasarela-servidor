@@ -94,8 +94,8 @@ async function generateFancyHomeDraft({ candidate, adapter, now = new Date() } =
   if (!qualified) return { status: 'NO_QUALIFIED_HOME_TOPIC', proposal: null };
   if (!adapter || typeof adapter.generate !== 'function') throw Error('Editorial adapter required');
   const raw = await adapter.generate(qualified);
-  const imageQuery = clean(raw?.imageQuery).slice(0, 90);
-  if (!imageQuery || /https?:|www\\.|@|#/.test(imageQuery)) throw Error('Editorial image query is invalid');
+  const visualBrief = clean(raw?.visualBrief).slice(0, 500);
+  if (!visualBrief || /https?:|www\.|@|#/.test(visualBrief)) throw Error('Editorial visual brief is invalid');
   const draft = validateHomeArticle(raw);
   return {
     status: 'DRAFT_READY',
