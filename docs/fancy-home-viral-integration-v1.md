@@ -11,7 +11,7 @@ The pipeline:
 5. Saves only to the existing `fancy-editorial-drafts` review branch when the separate save flag is enabled. Nothing writes to Fancy's public site or sends to Facebook/Instagram.
 
 ## Review storage visibility
-The review branch is in `salasclara/pasarela-servidor`, which is a public repository. Any saved draft JSON and preview JPG in that branch are therefore publicly accessible. This is a temporary review flow; it is not a private review panel or private database. The save action is disabled by default and also requires the explicit acknowledgement `FANCY_HOME_REVIEW_PUBLIC_CONFIRM=GUARDAR-EN-RAMA-GITHUB-PUBLICA`. Do not save personal, confidential, or unpublished sensitive information there. A private storage destination must be connected before using this flow for confidential drafts.
+The review branch is `fancy-editorial-drafts` in `salasclara/fancy-by-roxette-web`, a private repository. Saved draft JSON and preview JPG are visible to people with repository access. This is private GitHub review storage, not a custom private dashboard or database. The branch is separate from `main`; drafts are not published by saving them. The save action remains disabled unless explicitly enabled.
 
 ## Controls and costs
 The script is one-shot and is not connected to a cron, Railway worker, or the Pasarela worker.
@@ -31,12 +31,12 @@ Optionally select and enhance a Pexels image (requires Pexels key and database):
 FANCY_HOME_VIRAL_DISCOVERY_ENABLED=yes FANCY_HOME_EDITORIAL_GENERATE=yes FANCY_HOME_PEXELS_ENABLED=yes node scripts/fancy-home-viral-discovery-v1.js
 ```
 
-Save that draft and image to the public GitHub review branch only when the public-visibility acknowledgement is also set:
+Save that draft and image to the private GitHub review branch:
 ```sh
-FANCY_HOME_VIRAL_DISCOVERY_ENABLED=yes FANCY_HOME_EDITORIAL_GENERATE=yes FANCY_HOME_SAVE_REVIEW=yes FANCY_HOME_REVIEW_PUBLIC_CONFIRM=GUARDAR-EN-RAMA-GITHUB-PUBLICA node scripts/fancy-home-viral-discovery-v1.js
+FANCY_HOME_VIRAL_DISCOVERY_ENABLED=yes FANCY_HOME_EDITORIAL_GENERATE=yes FANCY_HOME_SAVE_REVIEW=yes node scripts/fancy-home-viral-discovery-v1.js
 ```
 
-Required credentials are supplied only as server environment variables: `YOUTUBE_API_KEY`, `TIKTOK_MCP_DATABASE_URL`, `TIKTOK_MCP_BOOTSTRAP`, `ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, and `FANCY_EDITORIAL_GITHUB_TOKEN`. Do not put them in GitHub, logs, or terminal history. The save step refuses to overwrite a review draft.
+Required credentials are supplied only as server environment variables: `YOUTUBE_API_KEY`, `TIKTOK_MCP_DATABASE_URL`, `TIKTOK_MCP_BOOTSTRAP`, `ANTHROPIC_API_KEY`, `PEXELS_API_KEY`, and `FANCY_EDITORIAL_GITHUB_TOKEN`. Do not put them in GitHub, logs, or terminal history. The save step refuses to overwrite a review draft. `FANCY_EDITORIAL_GITHUB_TOKEN` must have write access to the private Fancy web repository.
 
 The YouTube discovery uses the existing threshold of 100,000 views and requires increases in both views and engagement between observations. The Fancy HOME profile has a separate 30-minute observation lock and separate PostgreSQL tables. No new paid provider was added. Claude runs only when explicitly enabled and processes at most one qualified article per run.
 
