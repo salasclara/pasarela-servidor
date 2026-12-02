@@ -5,7 +5,7 @@ const {createFancyDistributionStore}=require('./FancyDistributionStoreV1');
 const {createFacebookLinkAdapter}=require('./FancyFacebookDistributorV1');
 const {createMetaAdapter}=require('./FancyInstagramCheckpointPreviewV1');
 const {runReservedWebSlot}=require('./FancyReservedWebSlotPreviewV1');
-const CONFIRM='PUBLICAR-RESEÃ‘AS-WEB-APROBADAS';
+const CONFIRM='PUBLICAR-RESENAS-WEB-APROBADAS';
 async function routeFancySlot({env=process.env,pool,date=new Date(),scheduledHour,fetchImpl=globalThis.fetch,run=runReservedWebSlot}={}){
  if(env.FANCY_WEB_FIRST_MODE!=='yes')return {state:'disabled'};
  // When opted in, failures always skip Fancy. Never call the legacy publisher.
