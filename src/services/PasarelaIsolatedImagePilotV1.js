@@ -2,7 +2,7 @@
 // Single explicitly authorized diagnostic. Never enters the publishable queue.
 const {createHash}=require('node:crypto');
 const {decodeEditorialJPEG}=require('./PasarelaJPEGDecodeV1');
-const {compose}=require('./PasarelaEditorialPhotoV2');
+const {composeEditorialLayout:compose}=require('./PasarelaEditorialLayoutV2');
 const {MODEL}=require('./PasarelaAIEditorialV1');
 const ID='PILOT-3-JPEG';
 const KEY=createHash('sha256').update('pasarela:'+ID).digest('hex');

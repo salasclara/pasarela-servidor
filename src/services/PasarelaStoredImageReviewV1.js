@@ -3,7 +3,7 @@
 const {createHash}=require('node:crypto');
 const {createCanvas}=require('@napi-rs/canvas');
 const {decodeEditorialJPEG}=require('./PasarelaJPEGDecodeV1');
-const {compose}=require('./PasarelaEditorialPhotoV2');
+const {composeEditorialLayout:compose}=require('./PasarelaEditorialLayoutV2');
 const {requestVisionReview,evaluate}=require('./PasarelaAIEditorialV1');
 const ID='PILOT-3-REVIEW';
 const SOURCE='PILOT-3-JPEG';

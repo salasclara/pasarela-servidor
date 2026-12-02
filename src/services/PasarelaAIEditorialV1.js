@@ -1,7 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const {decodeEditorialJPEG}=require('./PasarelaJPEGDecodeV1');
-const {compose}=require('./PasarelaEditorialPhotoV2');
+const {composeEditorialLayout:compose}=require('./PasarelaEditorialLayoutV2');
 const {windowId}=require('./PasarelaDynamicEditorialV2');
 const MODEL='gpt-image-2.5-flare';
 const CREDIT='Imagen editorial ilustrativa generada con IA';

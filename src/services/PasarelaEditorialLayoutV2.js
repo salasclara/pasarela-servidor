@@ -1,0 +1,55 @@
+'use strict';
+const {createCanvas}=require('@napi-rs/canvas');
+const {enhanceEditorialCanvas}=require('./PasarelaFashionEnhancementV1');
+const VERSION='MAGAZINE_LAYOUT_V2';
+const CREDIT='Imagen editorial ilustrativa generada con IA';
+// Separate photo, brand and text zones. Never crop or overlay any part of the photograph.
+function layoutGeometry(w,h,iw,ih){
+ if(w!==1080||![1350,1920].includes(h)||!(iw>0&&ih>0))throw Error('INVALID_LAYOUT_DIMENSIONS');
+ const story=h===1920;
+ const safeTop=story?232:0,safeBottom=story?250:0;
+ const header=story?78:82,footer=story?228:215;
+ const photoTop=safeTop+header,photoBottom=h-safeBottom-footer;
+ const scale=Math.min(w/iw,(photoBottom-photoTop)/ih);
+ const pw=Math.round(iw*scale),ph=Math.round(ih*scale);
+ return {safeTop,safeBottom,photoTop,photoBottom,photo:{x:Math.floor((w-pw)/2),y:photoTop+Math.floor((photoBottom-photoTop-ph)/2),w:pw,h:ph},textTop:photoBottom,textBottom:h-safeBottom};
+}
+function headlineLines(ctx,headline,width,maxLines){
+ const words=String(headline).trim().split(/\s+/);
+ for(let size=58;size>=32;size-=2){
+  ctx.font='bold '+size+'px serif';let lines=[],line='';
+  for(const word of words){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>width){lines.push(line);line=word;}else line=next;}
+  if(line)lines.push(line);
+  if(lines.length<=maxLines&&lines.every(l=>ctx.measureText(l).width<=width))return {lines,size};
+ }
+ throw Error('HEADLINE_TOO_LONG');
+}
+function composeEditorialLayout(photo,headline,w,h){
+ const g=layoutGeometry(w,h,photo.image.width,photo.image.height);
+ const canvas=createCanvas(w,h),ctx=canvas.getContext('2d');
+ const ink='#23152f',paper='#f5f1eb';
+ ctx.fillStyle=ink;ctx.fillRect(0,0,w,h);
+ // Light neutral side margins give the uncropped photograph a magazine-page treatment.
+ ctx.fillStyle=paper;ctx.fillRect(0,g.photoTop,w,g.photoBottom-g.photoTop);
+ const p=g.photo;
+ const frame=createCanvas(p.w,p.h),fc=frame.getContext('2d');
+ fc.drawImage(photo.image,0,0,p.w,p.h);
+ try{enhanceEditorialCanvas(fc,p.w,p.h);}catch{console.log(JSON.stringify({status:'PHOTO_ENHANCEMENT_FALLBACK'}));}
+ ctx.drawImage(frame,p.x,p.y,p.w,p.h);
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillStyle='#fff';ctx.font='bold 31px sans-serif';
+ ctx.fillText('PASARELA STUDIO INTERNACIONAL',w/2,g.safeTop+35,w-100);
+ ctx.fillStyle='#e91e8f';ctx.fillRect(w/2-96,g.photoTop-9,192,4);
+ // Typography has its own dedicated zone below the photo, with no dark gradient.
+ ctx.fillStyle=paper;ctx.fillRect(0,g.textTop,w,g.textBottom-g.textTop);
+ const text=headlineLines(ctx,headline,w-100,3),lh=Math.round(text.size*1.12);
+ const block=text.lines.length*lh,available=g.textBottom-g.textTop-65;
+ if(block>available)throw Error('HEADLINE_ZONE_OVERFLOW');
+ let y=g.textTop+14+(available-block)/2+lh/2;
+ ctx.fillStyle=ink;
+ for(const line of text.lines){ctx.fillText(line,w/2,y,w-100);y+=lh;}
+ ctx.fillStyle='#78b843';ctx.fillRect(w/2-65,g.textBottom-48,130,4);
+ ctx.fillStyle=ink;ctx.font='23px sans-serif';ctx.fillText(photo.credit||CREDIT,w/2,g.textBottom-22,w-80);
+ return canvas.toBuffer('image/png');
+}
+module.exports={composeEditorialLayout,layoutGeometry,VERSION};
