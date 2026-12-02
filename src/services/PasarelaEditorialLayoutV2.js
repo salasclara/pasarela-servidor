@@ -8,7 +8,7 @@ function layoutGeometry(w,h,iw,ih){
  if(w!==1080||![1350,1920].includes(h)||!(iw>0&&ih>0))throw Error('INVALID_LAYOUT_DIMENSIONS');
  const story=h===1920;
  const safeTop=story?232:0,safeBottom=story?250:0;
- const header=story?78:82,footer=story?228:215;
+ const header=story?78:82,footer=story?258:245;
  const photoTop=safeTop+header,photoBottom=h-safeBottom-footer;
  const scale=Math.min(w/iw,(photoBottom-photoTop)/ih);
  const pw=Math.round(iw*scale),ph=Math.round(ih*scale);
@@ -16,13 +16,17 @@ function layoutGeometry(w,h,iw,ih){
 }
 function headlineLines(ctx,headline,width,maxLines,maxHeight){
  const words=String(headline).trim().split(/\s+/);
- for(let size=58;size>=32;size-=2){
+ for(let size=58;size>=24;size-=2){
   ctx.font='bold '+size+'px serif';let lines=[],line='';
   for(const word of words){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>width){lines.push(line);line=word;}else line=next;}
   if(line)lines.push(line);
   if(lines.length<=maxLines&&lines.length*Math.round(size*1.12)<=maxHeight&&lines.every(l=>ctx.measureText(l).width<=width))return {lines,size};
  }
- throw Error('HEADLINE_TOO_LONG');
+ // Final bounded fallback for unusual font metrics: fit each of four balanced word groups using fillText maxWidth.
+ const groups=[];let line='';const limit=Math.ceil(String(headline).length/4)+5;
+ for(const word of words){if(line&&line.length+word.length+1>limit&&groups.length<3){groups.push(line);line=word;}else line=line?line+' '+word:word;}
+ if(line)groups.push(line);
+ const size=Math.min(38,Math.floor(maxHeight/(Math.max(1,groups.length)*1.12)));ctx.font='bold '+size+'px serif';return {lines:groups,size};
 }
 function composeEditorialLayout(photo,headline,w,h){
  const g=layoutGeometry(w,h,photo.image.width,photo.image.height);
@@ -43,7 +47,7 @@ function composeEditorialLayout(photo,headline,w,h){
  // Typography has its own dedicated zone below the photo, with no dark gradient.
  ctx.fillStyle=paper;ctx.fillRect(0,g.textTop,w,g.textBottom-g.textTop);
  const available=g.textBottom-g.textTop-65;
- const text=headlineLines(ctx,headline,w-100,3,available),lh=Math.round(text.size*1.12);
+ const text=headlineLines(ctx,headline,w-100,4,available),lh=Math.round(text.size*1.12);
  const block=text.lines.length*lh;
  if(block>available)throw Error('HEADLINE_ZONE_OVERFLOW');
  let y=g.textTop+14+(available-block)/2+lh/2;
