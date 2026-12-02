@@ -2,7 +2,7 @@
 // Dedicated long-lived worker; discovery and release run sequentially.
 const {spawn}=require('node:child_process');
 const {currentSlot}=require('../src/services/PasarelaViralScheduleV1');
-let busy=false,lastDiscovery=0,lastSlot=null,stopping=false,child=null;
+let busy=false,lastDiscovery=0,lastSlot=null,stopping=false,child=null,diagnosticChecked=false;
 function run(script,timeout){
  return new Promise(resolve=>{
  child=spawn(process.execPath,[require('node:path').join(__dirname,script)],{stdio:['ignore','inherit','inherit']});
@@ -14,6 +14,8 @@ function run(script,timeout){
 async function tick(){
  if(busy||stopping)return;busy=true;
  try{
+ if(!diagnosticChecked){diagnosticChecked=true;await run('pasarela-isolated-image-pilot-v1.js',5*60*1000);}
+ if(stopping)return;
  const slot=currentSlot();
  if(Date.now()-lastDiscovery>=30*60*1000){
  lastDiscovery=Date.now();
