@@ -39,7 +39,7 @@ async function discover({brand=PASARELA,fetchText,now=Date.now(),maxThemes=20,ex
  const measured=(measuredThemes||[]).filter(x=>{
   const e=x?.viralEvidence,age=now-Date.parse(e?.observedAt);
   return typeof x.theme==='string'&&brand.niche.test(x.theme)&&e?.provider==='YouTube Data API'&&
-   /^[\\w-]{11}$/.test(e.id||'')&&Number.isFinite(e.views)&&e.views>=100000&&
+   /^[\w-]{11}$/.test(e.id||'')&&Number.isFinite(e.views)&&e.views>=100000&&
    Number.isFinite(e.viewsGrowth)&&e.viewsGrowth>0&&Number.isFinite(e.engagementGrowth)&&e.engagementGrowth>0&&
    Number.isFinite(age)&&age>=0&&age<=24*3600000;
  }).slice(0,5).map(x=>({term:x.theme,traffic:null,signals:[{
