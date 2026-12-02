@@ -4,6 +4,8 @@ const assert=require('node:assert/strict');
 const {Client}=require('pg');
 const {fork}=require('node:child_process');
 const {createSlotReservationStore}=require('../src/services/FancySlotReservationPreviewV1');
+const {readDiagnostics}=require('../src/services/FancyWebFirstDiagnosticsPreviewV1');
+const {createFancyDistributionStore}=require('../src/services/FancyDistributionStoreV1');
 const {runReservedWebSlot}=require('../src/services/FancyReservedWebSlotPreviewV1');
 const CI_URL='postgresql://fancy_test:fancy_test_only@localhost:5432/fancy_ci';
 function verify(){if(process.env.FANCY_TEST_DB!=='yes'||process.env.DATABASE_URL!==CI_URL)throw Error('Disposable CI database required');}
@@ -35,6 +37,13 @@ async function main(){
   const failOptions={...options,date:new Date('2026-11-19T03:05:00Z'),execute:async()=>{throw Error('timeout');}};
   assert.equal((await runReservedWebSlot(failOptions)).state,'outcome_unknown');
   assert.equal((await store.get('fancy:2026-11-18:21')).state,'outcome_unknown');
+  const jobs=createFancyDistributionStore(db);await jobs.migrate();
+  const job={idempotencyKey:'diagnostic-ig-1',platform:'instagram',url:'https://example.test/',message:'do not expose',status:'pending_review'};
+  await jobs.enqueue(job);await jobs.approve(job.idempotencyKey);await jobs.reserve(job.idempotencyKey);await jobs.saveContainer(job.idempotencyKey,'12345');
+  const report=await readDiagnostics(db);assert.equal(report.readOnly,true);
+  assert.ok(report.slots.some(x=>x.slot_key==='fancy:2026-11-18:21'));
+  assert.equal(report.jobs[0].instagram_creation_id,'12345');assert.ok(!JSON.stringify(report).includes('do not expose'));
+  assert.equal((await jobs.get(job.idempotencyKey)).state,'sending');
   console.log('PostgreSQL real: reserva por horario y reinicios verificados');
  }finally{try{await db.query('DROP SCHEMA IF EXISTS '+schema+' CASCADE');}finally{await db.end();}}
 }

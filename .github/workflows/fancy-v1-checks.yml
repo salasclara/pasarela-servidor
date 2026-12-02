@@ -65,6 +65,8 @@ jobs:
           node --check src/services/FancyWebFirstClockPreviewV1.js
           node --check src/services/FancyWebSocialStagingPreviewV1.js
           node --check src/services/FancyReviewedImagePreviewV1.js
+          node --check src/services/FancyWebFirstDiagnosticsPreviewV1.js
+          node --check scripts/fancy-web-first-diagnostics-preview-v1.js
           node --check src/services/FancyReservedWebSlotPreviewV1.js
           node --check server.js
           node --check scripts/fancy-web-pilot-v1.js
@@ -94,6 +96,7 @@ jobs:
           node test/fancy-web-first-router-preview.test.js
           node test/fancy-web-first-clock-preview.test.js
           node test/fancy-web-social-staging-preview.test.js
+          node test/fancy-web-first-diagnostics-preview.test.js
           node test/fancy-home-visual-review-continuity.test.js
       - name: Verify manual publishing runner remains dry-run
         env:
