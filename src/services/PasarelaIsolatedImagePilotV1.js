@@ -4,15 +4,15 @@ const {createHash}=require('node:crypto');
 const {loadImage}=require('@napi-rs/canvas');
 const {compose}=require('./PasarelaEditorialPhotoV2');
 const {MODEL}=require('./PasarelaAIEditorialV1');
-const ID='PILOT-2-IMAGE-ONLY';
+const ID='PILOT-3-JPEG';
 const KEY=createHash('sha256').update('pasarela:'+ID).digest('hex');
 const HEADLINE='Verde esmeralda: elegancia coordinada en pareja';
 const CREDIT='Imagen editorial ilustrativa generada con IA';
 const PROMPT='Original international luxury fashion magazine editorial photograph. Two fictional adult fashion models, one in a contemporary tailored deep emerald green evening suit and one in a sophisticated emerald green silk evening gown. Both garments visibly emerald green, coordinated without being identical. Refined elegant poses, modern minimalist architectural set in warm stone, carefully directed soft studio lighting, rich fabric textures, realistic anatomy, editorial campaign composition, portrait photograph, balanced quiet space at bottom for headline. No writing, logos, brands or watermarks. Not a real event or real people.';
 async function runIsolatedPilot({pool,env=process.env,fetcher=fetch,decode=loadImage,render=compose}={}){
- if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'||!env.OPENAI_API_KEY||!pool)return {status:'ISOLATED_DISABLED'};
+ if(env.PASARELA_AI_JPEG_RETRY_ENABLED!=='yes'||env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'||!env.OPENAI_API_KEY||!pool)return {status:'ISOLATED_DISABLED'};
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY,status text NOT NULL,created_at timestamptz DEFAULT now())");
- const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) SELECT $1,'ISOLATED_REQUEST_STARTED' WHERE EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 WHERE day='PILOT-1' AND status='AI_EDITORIAL_FAILED_OR_UNCERTAIN') ON CONFLICT DO NOTHING RETURNING day",[ID]);
+ const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) SELECT $1,'ISOLATED_REQUEST_STARTED' WHERE EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 WHERE day='PILOT-2-IMAGE-ONLY' AND status LIKE 'ISOLATED_DECODE_ERROR%') ON CONFLICT DO NOTHING RETURNING day",[ID]);
  if(!lock.rowCount)return {status:'ISOLATED_NOT_RESERVED'};
  let step='REQUEST',httpStatus=null,requestId='';
  const set=async status=>{
@@ -21,7 +21,7 @@ async function runIsolatedPilot({pool,env=process.env,fetcher=fetch,decode=loadI
   console.log(JSON.stringify({status,httpStatus,requestId:requestId||undefined}));return {status};
  };
  try{
-  const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,prompt:PROMPT,n:1,size:'1024x1536',quality:'high',output_format:'png'})});
+  const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,prompt:PROMPT,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque'})});
   httpStatus=res.status;
   const rid=res.headers?.get?.('x-request-id');if(typeof rid==='string'&&/^[a-zA-Z0-9_-]{1,120}$/.test(rid))requestId=rid;
   step='RESPONSE_JSON';
@@ -31,10 +31,13 @@ async function runIsolatedPilot({pool,env=process.env,fetcher=fetch,decode=loadI
   const b64=data.data?.[0]?.b64_json;
   if(typeof b64!=='string'||!b64.length||b64.length>24000000)return await set('ISOLATED_BASE64_MISSING_OR_OVERSIZE');
   const bytes=Buffer.from(b64,'base64');
-  if(bytes.length<24||bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')return await set('ISOLATED_INVALID_PNG');
-  const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);
-  if(w<800||h<1000||w>4096||h>4096||w*h>12000000)return await set('ISOLATED_INVALID_SIZE');
+  step='RAW_STORAGE';
+  await pool.query('ALTER TABLE pasarela_ai_editorial_attempts_v1 ADD COLUMN IF NOT EXISTS raw_image bytea');
+  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET raw_image=$2 WHERE day=$1',[ID,bytes]);
+  if(bytes.length<24||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return await set('ISOLATED_INVALID_JPEG');
   step='DECODE';const image=await decode(bytes);
+  const w=image.width,h=image.height;
+  if(w<800||h<1000||w>4096||h>4096||w*h>12000000)return await set('ISOLATED_INVALID_SIZE');
   step='COMPOSITION';const photo={image,credit:CREDIT};
   const feed=render(photo,HEADLINE,1080,1350),story=render(photo,HEADLINE,1080,1920);
   step='STORAGE';

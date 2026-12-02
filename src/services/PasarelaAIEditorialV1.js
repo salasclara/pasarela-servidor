@@ -36,15 +36,19 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  const set=async status=>{await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET status=$2 WHERE day=$1',[day,status]);console.log(JSON.stringify({status}));};
  let stage='IMAGE_REQUEST';
  try{
- const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(180000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'png',prompt:artBrief(draft)})});
+ const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(180000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque',prompt:artBrief(draft)})});
  if(!res.ok){let code='';try{const e=await res.json();if(typeof e.error?.code==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(e.error.code))code='_'+e.error.code;}catch{}await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status+code);return null;}
  stage='IMAGE_RESPONSE';
  const data=await res.json(),b64=data.data?.[0]?.b64_json;
  if(typeof b64!=='string'||b64.length>24000000)throw Error('INVALID_IMAGE');
  const bytes=Buffer.from(b64,'base64');
- if(bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||bytes.length<24||bytes.readUInt32BE(16)!==1024||bytes.readUInt32BE(20)!==1536)throw Error('INVALID_DIMENSIONS');
+ stage='RAW_STORAGE';
+ await pool.query('ALTER TABLE pasarela_ai_editorial_attempts_v1 ADD COLUMN IF NOT EXISTS raw_image bytea');
+ await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET raw_image=$2 WHERE day=$1',[day,bytes]);
+ if(bytes.length<24||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('INVALID_JPEG');
  stage='IMAGE_DECODE';
  const image=await loadImage(bytes);
+ if(image.width<800||image.height<1000||image.width>4096||image.height>4096||image.width*image.height>12000000)throw Error('INVALID_DIMENSIONS');
  // Downscale a copy for vision review; render output from original pixels.
  const {createCanvas}=require('@napi-rs/canvas');const canvas=createCanvas(640,960);canvas.getContext('2d').drawImage(image,0,0,640,960);
  stage='VISION_REQUEST';

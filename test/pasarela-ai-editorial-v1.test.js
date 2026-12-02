@@ -13,12 +13,12 @@ test('all publication gates require approved AI evidence, not just old photo_ver
 test('private pilot generates and reviews one image, reuses it for both formats, never repeats paid request',async()=>{
  const {createCanvas}=require('@napi-rs/canvas');
  const c=createCanvas(1024,1536),ctx=c.getContext('2d');ctx.fillStyle='#26755b';ctx.fillRect(0,0,1024,1536);
- const image=c.toBuffer('image/png').toString('base64');
+ const image=c.toBuffer('image/jpeg',95).toString('base64');
  const keys=new Set(),calls=[];
  const pool={query:async(sql,args)=>{if(sql.startsWith('INSERT')){if(keys.has(args[0]))return {rowCount:0};keys.add(args[0]);return {rowCount:1};}return {rowCount:1};}};
  const env={PASARELA_AI_EDITORIAL_ENABLED:'yes',OPENAI_API_KEY:'test',ANTHROPIC_API_KEY:'test'};
  const draft={headline:'Verde esmeralda en el vestuario',caption:'Consejo de moda',imageQuery:'emerald green formal fashion',format:'ORIGINAL_LIFESTYLE_DISCUSSION',viralEvidence:{provider:'YouTube Data API'}};
- const fetcher=async(url,opts)=>{calls.push(url);const body=JSON.parse(opts.body);if(url.includes('api.openai.com')){assert.equal(body.n,1);return {ok:true,json:async()=>({data:[{b64_json:image}]})};}assert.equal(body.messages[0].content[0].type,'image');return {ok:true,json:async()=>({stop_reason:'tool_use',content:[{type:'tool_use',name:'review_image',input:approved}]})};};
+ const fetcher=async(url,opts)=>{calls.push(url);const body=JSON.parse(opts.body);if(url.includes('api.openai.com')){assert.equal(body.n,1);assert.equal(body.output_format,'jpeg');return {ok:true,json:async()=>({data:[{b64_json:image}]})};}assert.equal(body.messages[0].content[0].type,'image');return {ok:true,json:async()=>({stop_reason:'tool_use',content:[{type:'tool_use',name:'review_image',input:approved}]})};};
  const options={pool,env,fetcher,now:new Date('2026-12-02T21:00:00Z')};
  const result=await renderAIEditorial(draft,options);
  assert.equal(result.rights,'AI_EDITORIAL_V1');assert.equal(result.visualEvidence.score,94);assert.equal(result.feed.readUInt32BE(20),1350);assert.equal(result.story.readUInt32BE(20),1920);assert.match(result.credit,/IA/);
