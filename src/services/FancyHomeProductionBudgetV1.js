@@ -50,8 +50,11 @@ async function finishPaid(pool,id,provider,usage){
  const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET estimated_micros=estimated_micros+$2,cost_unknown=false WHERE id=$1 AND cost_unknown=true RETURNING estimated_micros<=reserved_cents::bigint*10000 AS within_reserve",[id,micros]);
  return r.rows?.[0]?.within_reserve===true;
 }
+async function settlePackage(pool,id){
+ const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET status='SETTLED' WHERE id=$1 AND paid_calls>0 AND cost_unknown=false AND estimated_micros<=reserved_cents::bigint*10000 AND status='RESERVED' RETURNING id",[id]);return !!r.rowCount;
+}
 async function reconcileUnused(pool,id,{confirmedZeroPaidCalls=false}={}){
  if(!confirmedZeroPaidCalls)return false;
  const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET status='SETTLED',reserved_cents=1 WHERE id=$1 AND paid_calls=0 AND cost_unknown=false AND status='RESERVED' RETURNING id",[id]);return !!r.rowCount;
 }
-module.exports={estimateMicros,monthChicago,config,init,reservePackage,beginPaid,finishPaid,reconcileUnused};
+module.exports={estimateMicros,monthChicago,config,init,reservePackage,beginPaid,finishPaid,settlePackage,reconcileUnused};
