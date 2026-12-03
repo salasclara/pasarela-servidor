@@ -8,6 +8,8 @@ const { classifyTikTok } = require('../src/services/TikTokTrendEvidenceV1');
 const { qualifyHomeCandidate, createFancyHomeAnthropicAdapter, generateFancyHomeDraft } =
   require('../src/services/FancyHomeViralEditorialV1');
 const { renderFancyHomeVisual } = require('../src/services/FancyHomeAIVisualV1');
+const productionBudget = require('../src/services/FancyHomeProductionBudgetV1');
+const { createHomeRecoveryProposal } = require('../src/services/FancyHomeEditorialRecoveryV1');
 
 async function fetchText(url) {
   const allowed = new Set(['news.google.com', 'trends.google.com']);
@@ -60,9 +62,10 @@ async function runFancyHomeDiscovery({
 } = {}) {
   if (env.FANCY_HOME_VIRAL_DISCOVERY_ENABLED !== 'yes')
     return { status: 'DISABLED', brand: 'fancy_home', published: false };
-  const needsDb = !!env.YOUTUBE_API_KEY || env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes' ||
+  const needsDb = !!env.YOUTUBE_API_KEY || env.FANCY_HOME_EDITORIAL_GENERATE === 'yes' || env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes' ||
     (env.TIKTOK_MCP_ENABLED === 'yes' && !!env.TIKTOK_MCP_BOOTSTRAP);
   let pool = null;
+  let budgetId = null;
   if (needsDb) {
     if (!env.TIKTOK_MCP_DATABASE_URL) throw Error('TIKTOK_MCP_DATABASE_URL required for measured/TikTok discovery and visual attempt ledger');
     const { Pool } = PoolClass ? { Pool: PoolClass } : require('pg');
@@ -94,11 +97,20 @@ async function runFancyHomeDiscovery({
     };
     if (env.FANCY_HOME_EDITORIAL_GENERATE !== 'yes' || !qualified.length)
       return { ...summary, draft: null, draftSaved: false };
+    const budgetConfig = productionBudget.config(env, now);
+    if (!budgetConfig) return { ...summary, status: 'BLOCKED_FANCY_HOME_BUDGET_CONFIGURATION_REQUIRED', draft: null, draftSaved: false, paidCallsMade: false };
+    budgetId = await productionBudget.reservePackage(pool, budgetConfig, qualified[0].theme);
+    if (!budgetId) return { ...summary, status: 'BLOCKED_FANCY_HOME_BUDGET_LIMIT_OR_DUPLICATE', draft: null, draftSaved: false, paidCallsMade: false };
     const { proposal } = await generateFancyHomeDraft({
       candidate: result.candidates.find(x => qualifyHomeCandidate(x, { now: now.getTime() })),
-      adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY }),
+      adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY, pool, budgetId }),
       now
     });
+    if (proposal) {
+      proposal.productionBudgetId = budgetId;
+      if (!await productionBudget.attachDraftSlug(pool, budgetId, proposal.draft.slug))
+        return { ...summary, draft: null, draftSaved: false, status: 'BLOCKED_FANCY_HOME_BUDGET_DRAFT_LINK' };
+    }
     let visualStatus = 'NOT_REQUESTED';
     let reviewStore = null;
     if (proposal && env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes') {
@@ -114,7 +126,7 @@ async function runFancyHomeDiscovery({
         return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
           visualStatus: 'BLOCKED_' + available.reason, draftSaved: false };
       }
-      const generated = await renderFancyHomeVisual({ ...proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle }, { pool, env });
+      const generated = await renderFancyHomeVisual({ ...proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, discovery: proposal.discovery }, { pool, env, budgetId });
       visualStatus = generated.status;
       if (generated.status === 'AI_EDITORIAL_APPROVED') {
         proposal.visual = generated.visual;
@@ -122,6 +134,38 @@ async function runFancyHomeDiscovery({
         proposal.aiDisclosure = generated.aiDisclosure;
         proposal.visualStatus = generated.status;
       } else {
+        if (generated.status === 'AI_EDITORIAL_REJECTED' && generated.reviewImage && env.FANCY_HOME_SAVE_REVIEW === 'yes') {
+          proposal.visual = generated.reviewImage;
+          proposal.visualEvidence = generated.visualEvidence;
+          proposal.visualStatus = generated.status;
+          const rejectedDraft = await reviewStore.save(proposal);
+          const recovery = createHomeRecoveryProposal({
+            draft: proposal,
+            review: generated.visualEvidence,
+            sourceEvidence: proposal.discovery,
+            imageSha256: generated.reviewImage.imageSha256,
+            sourceReviewPath: rejectedDraft.path
+          });
+          if (recovery) {
+            const { createFancyHomeRecoveryReviewStore } = require('../src/services/FancyHomeRecoveryReviewStoreV1');
+            const recoveryStore = createFancyHomeRecoveryReviewStore({ token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false });
+            const availableRecovery = await recoveryStore.canSave(recovery);
+            if (availableRecovery.ok) {
+              const savedRecovery = await recoveryStore.save(recovery);
+              return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
+                visualStatus, draftSaved: rejectedDraft.saved, reviewPath: rejectedDraft.path,
+                recoveryStatus: recovery.status, recoverySaved: savedRecovery.saved, recoveryPath: savedRecovery.path,
+                recoveryRequiresEditorialReview: true, recoveryRequiresNewVisual: false };
+            }
+            return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
+              visualStatus, draftSaved: rejectedDraft.saved, reviewPath: rejectedDraft.path,
+              recoveryStatus: 'RECOVERY_REVIEW_BLOCKED_' + availableRecovery.reason,
+              recoveryRequiresEditorialReview: true, recoveryRequiresNewVisual: false };
+          }
+          return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
+            visualStatus, draftSaved: rejectedDraft.saved, reviewPath: rejectedDraft.path,
+            recoveryStatus: 'NO_SAFE_RECOVERY_SUGGESTION', requiresVisualReview: true };
+        }
         return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
           visualStatus, draftSaved: false, requiresVisualReview: true };
       }
@@ -135,7 +179,10 @@ async function runFancyHomeDiscovery({
     const saved = await reviewStore.save(proposal);
     return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, visualStatus, visualEvidence: proposal.visualEvidence || null, aiDisclosure: proposal.aiDisclosure || null, draftSaved: saved.saved, reviewPath: saved.path, reviewAssets: saved.assets || {}, reviewBranch: saved.branch };
   } finally {
-    if (pool) await pool.end();
+    if (pool) {
+      if (typeof budgetId === 'string') await productionBudget.settlePackage(pool, budgetId).catch(() => {});
+      await pool.end();
+    }
   }
 }
 if (require.main === module) {

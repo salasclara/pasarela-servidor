@@ -44,7 +44,7 @@ async function verifyArticle(fetchImpl,entry) {
      !html.includes('rel="canonical" href="'+entry.url+'"'))
     throw new Error('Article title/canonical not verified: '+entry.slug);
 }
-async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,
+async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,publicationObserver=null,
   dryRun=true,autoSend=false,limit=5}={}) {
   if(typeof fetchImpl!=='function'||!Number.isInteger(limit)||limit<1||limit>25)
     throw new Error('Invalid bridge configuration');
@@ -67,7 +67,14 @@ async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,
     if(!autoSend){results.push({slug:e.slug,state:state.state,posted:false});continue;}
     if(state.state==='pending_review')await flow.approve(job.idempotencyKey);
     const sent=await flow.send(job,{explicitAuthorization:true});
-    results.push({slug:e.slug,state:sent.sent?'published':'not_sent',posted:sent.sent===true});
+    let analyticsRecorded=false;
+    if(sent.sent&&publicationObserver){
+      try{
+        await publicationObserver.observeFacebookPublication({category:'HOME',headline:e.title,visualStrategy:e.visual?.artStyle||e.visual?.strategy||null,externalPostId:sent.externalPostId,articleSlug:e.slug});
+        analyticsRecorded=true;
+      }catch(_error){}
+    }
+    results.push({slug:e.slug,state:sent.sent?'published':'not_sent',posted:sent.sent===true,analyticsRecorded});
   }
   return {mode:dryRun?'DRY_RUN':autoSend?'LIVE_SEND':'LIVE_STAGE',
     processed:results.length,results};

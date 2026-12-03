@@ -37,14 +37,16 @@ async function main(){
   assert.equal(eligible({...good,revision:0}),false);
   const store=fakeStore();let sends=0;
   const adapter={async publish(){sends++;return {posted:true,externalPostId:'page_1'};}};
-  const dry=await runBridge({fetchImpl:mockedFetch([good]),dryRun:true});
-  assert.equal(dry.mode,'DRY_RUN');assert.equal(dry.results[0].wouldPost,false);
+  let observed=0;
+  const publicationObserver={async observeFacebookPublication(){observed++;}};
+  const dry=await runBridge({fetchImpl:mockedFetch([good]),dryRun:true,publicationObserver});
+  assert.equal(dry.mode,'DRY_RUN');assert.equal(dry.results[0].wouldPost,false);assert.equal(observed,0);
   assert.equal(store.jobs.size,0);
   const staged=await runBridge({fetchImpl:mockedFetch([good,{...good,slug:'unreviewed',distributionApproved:false}]),
     store,adapter,dryRun:false,autoSend:false});
-  assert.equal(staged.mode,'LIVE_STAGE');assert.equal(staged.results[0].state,'pending_review');assert.equal(sends,0);
-  const sent=await runBridge({fetchImpl:mockedFetch([good]),store,adapter,dryRun:false,autoSend:true});
-  assert.equal(sent.results[0].state,'published');assert.equal(sends,1);
+  assert.equal(staged.mode,'LIVE_STAGE');assert.equal(staged.results[0].state,'pending_review');assert.equal(sends,0);assert.equal(observed,0);
+  const sent=await runBridge({fetchImpl:mockedFetch([good]),store,adapter,publicationObserver,dryRun:false,autoSend:true});
+  assert.equal(sent.results[0].state,'published');assert.equal(sends,1);assert.equal(observed,1);assert.equal(sent.results[0].analyticsRecorded,true);
   const rerun=await runBridge({fetchImpl:mockedFetch([good]),store,adapter,dryRun:false,autoSend:true});
   assert.equal(rerun.results[0].posted,false);assert.equal(sends,1);
   const blocked=fakeStore();

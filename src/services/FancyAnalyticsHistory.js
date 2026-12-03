@@ -18,14 +18,23 @@ function clampLimit(value) {
 function createFancyAnalyticsHistoryReader(pool) {
   assertPool(pool);
   async function getHistory(options = {}) {
+    await pool.query(`CREATE TABLE IF NOT EXISTS fancy_analytics_facebook_metrics (id bigserial PRIMARY KEY, external_post_id text NOT NULL, page_id text NOT NULL, captured_at timestamptz NOT NULL DEFAULT now(), views bigint, unique_viewers bigint, reactions bigint, comments bigint, shares bigint, production_cost_micros bigint, status text NOT NULL, source_version varchar(20) NOT NULL, UNIQUE(external_post_id,captured_at))`);
     const days = clampDays(options.days);
     const limit = clampLimit(options.limit);
     const result = await pool.query(`
       SELECT id, observed_at, family, tipo_editorial, category, intention,
              visual_strategy, headline, microtext, channel, scheduled_slot,
              publication_status, external_post_id, asin, product_title, price,
-             affiliate_url_present, clicks, orders, shipped_items, revenue, commission
+             affiliate_url_present, clicks, orders, shipped_items, revenue, commission,
+             fb.views, fb.unique_viewers, fb.reactions, fb.comments, fb.shares,
+             fb.production_cost_micros, fb.captured_at AS facebook_metrics_at
       FROM fancy_analytics_observations
+      LEFT JOIN LATERAL (
+        SELECT views, unique_viewers, reactions, comments, shares, production_cost_micros, captured_at
+        FROM fancy_analytics_facebook_metrics fm
+        WHERE fm.external_post_id = fancy_analytics_observations.external_post_id
+        ORDER BY captured_at DESC LIMIT 1
+      ) fb ON TRUE
       WHERE mode = 'OBSERVATION'
         AND observed_at >= NOW() - ($1::int * INTERVAL '1 day')
       ORDER BY observed_at DESC, id DESC

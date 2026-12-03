@@ -57,11 +57,14 @@ function validateHomeArticle(raw) {
     throw Error('Links, prices and affiliate claims require separate review');
   return draft;
 }
-function createFancyHomeAnthropicAdapter({ apiKey, fetchImpl = globalThis.fetch, model = MODEL } = {}) {
+function createFancyHomeAnthropicAdapter({ apiKey, fetchImpl = globalThis.fetch, model = MODEL, pool, budgetId } = {}) {
   if (typeof fetchImpl !== 'function') throw TypeError('Fetch required');
   return {
     async generate(candidate) {
       if (!apiKey) throw Error('ANTHROPIC_API_KEY required for article generation');
+      if (!pool || !budgetId) throw Error('Fancy HOME production budget reservation required');
+      const budget = require('./FancyHomeProductionBudgetV1');
+      if (!await budget.beginPaid(pool, budgetId)) throw Error('Fancy HOME budget is blocked');
       const sources = candidate.articles.map((a, i) => ({
         id: i + 1, title: a.title.slice(0, 220), publication: a.source.slice(0, 100), url: a.url
       }));
@@ -84,6 +87,7 @@ function createFancyHomeAnthropicAdapter({ apiKey, fetchImpl = globalThis.fetch,
       });
       if (!response.ok) throw Error('Editorial model request failed: HTTP ' + response.status);
       const data = await response.json();
+      if (!await budget.finishPaid(pool, budgetId, 'claude-sonnet-4-6', data.usage)) throw Error('Editorial usage unknown or over reservation');
       const text = data?.content?.filter(x => x.type === 'text').map(x => x.text).join('\n');
       if (!text) throw Error('Editorial model returned no text');
       return parseJson(text);
