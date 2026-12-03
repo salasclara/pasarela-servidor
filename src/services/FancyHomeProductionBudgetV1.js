@@ -25,7 +25,7 @@ function config(env=process.env,now=new Date()){
  return {month,cap,reserve,opening};
 }
 async function init(pool){
- await pool.query("CREATE TABLE IF NOT EXISTS fancy_home_production_budget_v1 (id text PRIMARY KEY, month text NOT NULL, draft_key text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), estimated_micros bigint NOT NULL DEFAULT 0, paid_calls integer NOT NULL DEFAULT 0, cost_unknown boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'RESERVED', external_post_id text, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(month,draft_key))");
+ await pool.query("CREATE TABLE IF NOT EXISTS fancy_home_production_budget_v1 (id text PRIMARY KEY, month text NOT NULL, draft_key text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), estimated_micros bigint NOT NULL DEFAULT 0, paid_calls integer NOT NULL DEFAULT 0, cost_unknown boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'RESERVED', draft_slug text, external_post_id text, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(month,draft_key))");
 }
 async function reservePackage(pool,cfg,draftKey){
  if(!cfg||!pool||typeof draftKey!=='string'||!draftKey.trim())return null;
@@ -41,6 +41,23 @@ async function reservePackage(pool,cfg,draftKey){
   if(!r.rowCount){await client.query('ROLLBACK');return null;}
   await client.query('COMMIT');return id;
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+}
+async function ensurePostLinkColumns(pool){
+ await pool.query('ALTER TABLE fancy_home_production_budget_v1 ADD COLUMN IF NOT EXISTS draft_slug text');
+ await ensurePostLinkColumns(pool);
+ await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_fancy_home_budget_draft_slug ON fancy_home_production_budget_v1(draft_slug) WHERE draft_slug IS NOT NULL');
+}
+async function attachDraftSlug(pool,id,draftSlug){
+ if(typeof draftSlug!=='string'||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draftSlug))return false;
+ await ensurePostLinkColumns(pool);
+ const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET draft_slug=$2 WHERE id=$1 AND status='RESERVED' AND draft_slug IS NULL RETURNING id",[id,draftSlug]);
+ return !!r.rowCount;
+}
+async function linkFacebookPostByDraftSlug(pool,draftSlug,externalPostId){
+ if(typeof draftSlug!=='string'||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draftSlug)||typeof externalPostId!=='string'||!externalPostId.trim()||externalPostId.length>200)return null;
+ await ensurePostLinkColumns(pool);
+ const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET external_post_id=$2 WHERE draft_slug=$1 AND status='SETTLED' AND cost_unknown=false AND external_post_id IS NULL RETURNING estimated_micros",[draftSlug,externalPostId]);
+ return r.rowCount?Number(r.rows[0].estimated_micros):null;
 }
 async function linkFacebookPost(pool,id,externalPostId){
  if(typeof externalPostId!=='string'||!externalPostId.trim()||externalPostId.length>200)return null;
@@ -64,4 +81,4 @@ async function reconcileUnused(pool,id,{confirmedZeroPaidCalls=false}={}){
  if(!confirmedZeroPaidCalls)return false;
  const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET status='SETTLED',reserved_cents=1 WHERE id=$1 AND paid_calls=0 AND cost_unknown=false AND status='RESERVED' RETURNING id",[id]);return !!r.rowCount;
 }
-module.exports={estimateMicros,monthChicago,config,init,reservePackage,linkFacebookPost,beginPaid,finishPaid,settlePackage,reconcileUnused};
+module.exports={estimateMicros,monthChicago,config,init,reservePackage,attachDraftSlug,linkFacebookPost,linkFacebookPostByDraftSlug,beginPaid,finishPaid,settlePackage,reconcileUnused};
