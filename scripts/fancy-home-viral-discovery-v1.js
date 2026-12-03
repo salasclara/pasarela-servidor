@@ -106,7 +106,11 @@ async function runFancyHomeDiscovery({
       adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY, pool, budgetId }),
       now
     });
-    if (proposal) proposal.productionBudgetId = budgetId;
+    if (proposal) {
+      proposal.productionBudgetId = budgetId;
+      if (!await productionBudget.attachDraftSlug(pool, budgetId, proposal.draft.slug))
+        return { ...summary, draft: null, draftSaved: false, status: 'BLOCKED_FANCY_HOME_BUDGET_DRAFT_LINK' };
+    }
     let visualStatus = 'NOT_REQUESTED';
     let reviewStore = null;
     if (proposal && env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes') {
