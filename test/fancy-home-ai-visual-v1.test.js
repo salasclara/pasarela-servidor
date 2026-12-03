@@ -10,7 +10,7 @@ async function run(){
  assert.equal(buildFancyHomeImagePrompt({title:'Kitchen refresh',artStyle:'BEFORE_AFTER'}).allowed,false);
  const passing={...Object.fromEntries(Object.entries(REVIEW_MAX).map(([key,max])=>[key,max])),matchesTheme:true,noMisleadingProduct:true,noCriticalDefects:true};
  assert.equal(evaluateHomeVisual(passing).score,100);
- assert.equal(evaluateHomeVisual({...passing,lighting:0}),null);
+ assert.equal(evaluateHomeVisual({...passing,relevance:0}),null);
  assert.equal(evaluateHomeVisual({...passing,noMisleadingProduct:false}),null);
  let called=false;
  const gated=await renderFancyHomeVisual({category:'HOME',slug:'review-only',title:'Kitchen'},{
