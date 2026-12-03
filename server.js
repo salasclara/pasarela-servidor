@@ -3658,7 +3658,7 @@ HASHTAGS: [exactamente 3-5 hashtags relevantes al pilar ${pilarTrabajando} — d
       }, categoria);
       captionTexto = storefrontPost.caption;
       console.log('[Fancy] ejecutarCoverFancy OK | strategy:', fancyResult.decision?.humanStrategy, '| family:', fancyResult.decision?.visualFamily);
-      fancyAnalyticsContext = { tipoEditorial, category: categoria.tema, intention: intencion, visualStrategy: fancyResult.decision?.humanStrategy || fancyResult.decision?.visualFamily || null, headline: fancyResult.copy?.headline || null, microtext: fancyResult.copy?.microtext || null, affiliateUrlPresent: Boolean(storefrontPost.url) };
+      fancyAnalyticsContext = { tipoEditorial, category: categoria.tema, intention: intencion, visualStrategy: fancyResult.decision?.humanStrategy || fancyResult.decision?.visualFamily || null, headline: fancyResult.copy?.headline || null, microtext: fancyResult.copy?.microtext || null, affiliateUrlPresent: Boolean(storefrontPost.url), productionBudgetId: fancyResult.productionBudgetId || storefrontPost.productionBudgetId || null };
       // ── FIN FANCY VISUAL ENGINE 2.0 ──────────────────────────────────────────
     } else if (esTrabajando) {
       const ganchoMatch = caption.match(/GANCHO:\s*(.+)/i);
