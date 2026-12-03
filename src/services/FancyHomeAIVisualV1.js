@@ -48,9 +48,10 @@ async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch,b
   const raw=result.content?.find(x=>x.type==='tool_use'&&x.name==='review_home_image')?.input;
   const assessment=evaluateHomeVisual(raw);
   const evidence=assessment?.approved?assessment:null;
-  const diagnostic={score:assessment?.score??null,visualScore:assessment?.visualScore??null,matchScore:assessment?.matchScore??null,criteria:assessment?.criteria??null,flags:assessment?.flags??null,artStyle:direction.id,approved:!!evidence,reviewVersion:'FANCY_HOME_DIGITAL_MAGAZINE_V2',reason:assessment?.reason??'INVALID_REVIEW',suggestion:assessment?.suggestion??null,explanation:assessment?.explanation??''};
+  const imageSha256=sha(bytes);
+  const diagnostic={score:assessment?.score??null,visualScore:assessment?.visualScore??null,matchScore:assessment?.matchScore??null,visualPass:assessment?.visualPass===true,matchPass:assessment?.matchPass===true,criteria:assessment?.criteria??null,flags:assessment?.flags??null,artStyle:direction.id,approved:!!evidence,reviewVersion:'FANCY_HOME_DIGITAL_MAGAZINE_V2',reason:assessment?.reason??'INVALID_REVIEW',suggestion:assessment?.suggestion??null,explanation:assessment?.explanation??'',imageSha256};
   await set(evidence?'AI_EDITORIAL_APPROVED':'AI_EDITORIAL_REJECTED',diagnostic);
-  if(!evidence)return {status:'AI_EDITORIAL_REJECTED',visualEvidence:diagnostic};
+  if(!evidence)return {status:'AI_EDITORIAL_REJECTED',visualEvidence:diagnostic,reviewImage:{imageBase64:bytes.toString('base64'),imageSha256,mimeType:'image/jpeg'}};
   stage='COMPOSITION';
   const feed=composeFancyHomeLayout({image},draft.title,1080,1350),story=composeFancyHomeLayout({image},draft.title,1080,1920);
   const visualHashes={imageSha256:sha(bytes),feedSha256:sha(feed),storySha256:sha(story),mimeType:'image/jpeg',feedMimeType:'image/png',storyMimeType:'image/png'};
