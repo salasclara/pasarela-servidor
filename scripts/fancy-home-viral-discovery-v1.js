@@ -111,6 +111,7 @@ async function runFancyHomeDiscovery({
       if (generated.status === 'AI_EDITORIAL_APPROVED') {
         proposal.visual = generated.visual;
         proposal.visualEvidence = generated.visualEvidence;
+        proposal.aiDisclosure = generated.aiDisclosure;
         proposal.visualStatus = generated.status;
       } else {
         return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
@@ -125,7 +126,7 @@ async function runFancyHomeDiscovery({
     const saved = await createFancyDraftReviewStore({
       token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false
     }).save(proposal);
-    return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, visualStatus, visualEvidence: proposal.visualEvidence || null, draftSaved: saved.saved, reviewPath: saved.path, reviewAssets: saved.assets || {}, reviewBranch: saved.branch };
+    return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, visualStatus, visualEvidence: proposal.visualEvidence || null, aiDisclosure: proposal.aiDisclosure || null, draftSaved: saved.saved, reviewPath: saved.path, reviewAssets: saved.assets || {}, reviewBranch: saved.branch };
   } finally {
     if (pool) await pool.end();
   }
