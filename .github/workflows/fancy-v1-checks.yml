@@ -33,6 +33,14 @@ on:
       - 'test/fancy-*-v1.test.js'
       - 'test/fancy-postgres-integration-v1.test.js'
       - 'test/fixtures/fancy-home-cajones-review-v1.json'
+      - 'src/services/FancyHomeEditorialQualityV2.js'
+      - 'src/services/FancyHomeEditorialRecoveryV1.js'
+      - 'src/services/FancyHomeProductionBudgetV1.js'
+      - 'src/services/FancyHomeAIVisualV1.js'
+      - 'src/services/FancyHomeViralEditorialV1.js'
+      - 'scripts/fancy-home-viral-discovery-v1.js'
+      - 'test/fancy-home-editorial-quality-v2.test.js'
+      - 'test/fancy-home-production-budget-v1.test.js'
       - '.github/workflows/fancy-v1-checks.yml'
 permissions:
   contents: read
