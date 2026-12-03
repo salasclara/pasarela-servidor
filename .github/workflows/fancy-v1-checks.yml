@@ -42,6 +42,7 @@ on:
       - 'src/services/FancyHomeProductionBudgetV1.js'
       - 'src/services/FancyHomeAIVisualV1.js'
       - 'src/services/FancyFacebookMetricsCollectorV1.js'
+      - 'src/services/FancyPublicationObserver.js'
       - 'test/fancy-facebook-metrics-collector-v1.test.js'
       - 'src/services/FancyHomeViralEditorialV1.js'
       - 'scripts/fancy-home-viral-discovery-v1.js'
@@ -82,6 +83,7 @@ jobs:
           node --check src/services/FancyHomeRecoveryReviewStoreV1.js
           node --check src/services/FancyHomeProductionBudgetV1.js
           node --check src/services/FancyFacebookMetricsCollectorV1.js
+          node --check src/services/FancyPublicationObserver.js
           node --check src/services/FancyAnalyticsHistory.js
           node --check src/services/FancyAnalyticsDashboard.js
           node --check src/services/FancyHomeViralEditorialV1.js
