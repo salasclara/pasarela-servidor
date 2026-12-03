@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createFancyHomeRecoveryReviewStore,validProposal}=require('../src/services/FancyHomeRecoveryReviewStoreV1');
-const proposal={status:'RECOVERY_PROPOSED_REQUIRES_EDITORIAL_REVIEW',sourceDraftSlug:'ordenar-despensa',originalViralTopic:'organización de despensas',sourceEvidence:{socialViralityConfirmed:false},sourceReviewPath:'editorial-drafts/ordenar-despensa.json',imageSha256:'a'.repeat(64),headline:'Una despensa clara por zonas',context:'Agrupa los productos por uso y deja a la vista lo que conviene consumir primero.',question:'¿Qué zona te resulta más difícil ordenar?',requiresNewVisual:false,webApproved:false,distributionApproved:false};
+const proposal={status:'RECOVERY_PROPOSED_REQUIRES_EDITORIAL_REVIEW',sourceDraftSlug:'ordenar-despensa',originalSourceTopic:'organización de despensas',sourceEvidence:{socialViralityConfirmed:false,researchSources:[]},sourceReviewPath:'editorial-drafts/ordenar-despensa.json',imageSha256:'a'.repeat(64),headline:'Una despensa clara por zonas',context:'Agrupa los productos por uso y deja a la vista lo que conviene consumir primero.',question:'¿Qué zona te resulta más difícil ordenar?',requiresNewVisual:false,webApproved:false,distributionApproved:false};
 assert.equal(validProposal(proposal),true);
 assert.equal(validProposal({...proposal,distributionApproved:true}),false);
 let writes=0;
