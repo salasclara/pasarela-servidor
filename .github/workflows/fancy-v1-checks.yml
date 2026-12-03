@@ -38,6 +38,8 @@ on:
       - 'src/services/FancyHomeEditorialRecoveryV1.js'
       - 'src/services/FancyHomeProductionBudgetV1.js'
       - 'src/services/FancyHomeAIVisualV1.js'
+      - 'src/services/FancyFacebookMetricsCollectorV1.js'
+      - 'test/fancy-facebook-metrics-collector-v1.test.js'
       - 'src/services/FancyHomeViralEditorialV1.js'
       - 'scripts/fancy-home-viral-discovery-v1.js'
       - 'test/fancy-home-editorial-quality-v2.test.js'
@@ -75,6 +77,9 @@ jobs:
           node --check src/services/FancyHomeEditorialQualityV2.js
           node --check src/services/FancyHomeEditorialRecoveryV1.js
           node --check src/services/FancyHomeProductionBudgetV1.js
+          node --check src/services/FancyFacebookMetricsCollectorV1.js
+          node --check src/services/FancyAnalyticsHistory.js
+          node --check src/services/FancyAnalyticsDashboard.js
           node --check src/services/FancyHomeViralEditorialV1.js
           node --check scripts/fancy-home-viral-discovery-v1.js
           node --check src/services/Latina768EditorialEnhancementV1.js
@@ -115,6 +120,7 @@ jobs:
           node test/fancy-home-ai-visual-v1.test.js
           node test/fancy-home-editorial-quality-v2.test.js
           node test/fancy-home-production-budget-v1.test.js
+          node test/fancy-facebook-metrics-collector-v1.test.js
           node test/fancy-instagram-checkpoint-preview.test.js
           node test/fancy-web-slot-selection-preview.test.js
           node test/fancy-slot-reservation-preview.test.js
