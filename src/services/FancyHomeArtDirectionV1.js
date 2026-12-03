@@ -51,7 +51,7 @@ function buildFancyHomeImagePrompt({ title = '', visualBrief = '', artStyle } = 
   if (direction.id === 'BEFORE_AFTER') {
     return { allowed: false, reason: 'BEFORE_AFTER_REQUIRES_REAL_MATCHED_PHOTOGRAPHS', artStyle: direction.id };
   }
-  const subject = String(visualBrief || title).replace(/[\\r\\n]+/g, ' ').slice(0, 500);
+  const subject = String(visualBrief || title).split(String.fromCharCode(13)).join(' ').split(String.fromCharCode(10)).join(' ').replace(/ +/g, ' ').slice(0, 500);
   return {
     allowed: true, artStyle: direction.id, sourceSize: '1024x1536', minimumScore: MIN_SCORE,
     evaluationModel: 'claude-sonnet-4-6',
