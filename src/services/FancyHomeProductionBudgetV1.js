@@ -44,8 +44,9 @@ async function reservePackage(pool,cfg,draftKey){
 }
 async function ensurePostLinkColumns(pool){
  await pool.query('ALTER TABLE fancy_home_production_budget_v1 ADD COLUMN IF NOT EXISTS draft_slug text');
- await ensurePostLinkColumns(pool);
+ await pool.query('ALTER TABLE fancy_home_production_budget_v1 ADD COLUMN IF NOT EXISTS external_post_id text');
  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_fancy_home_budget_draft_slug ON fancy_home_production_budget_v1(draft_slug) WHERE draft_slug IS NOT NULL');
+ await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_fancy_home_budget_external_post ON fancy_home_production_budget_v1(external_post_id) WHERE external_post_id IS NOT NULL');
 }
 async function attachDraftSlug(pool,id,draftSlug){
  if(typeof draftSlug!=='string'||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draftSlug))return false;
