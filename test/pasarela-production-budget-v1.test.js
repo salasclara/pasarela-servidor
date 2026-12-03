@@ -42,3 +42,10 @@ test('meter uses public rates and blocks unknown costs',async()=>{
  assert.equal(await finishPaid(pool,'PROD:2026-12-03:9','claude-sonnet-4-6',{input_tokens:1000,output_tokens:200}),true);
  assert.equal(queries.at(-1).args[1],6000);
 });
+
+test('settlement only releases known terminal costs and settled rows cannot dispatch more paid calls',async()=>{
+ const {settleCompleted}=require('../src/services/PasarelaProductionBudgetV1');
+ const queries=[];const pool={query:async(sql,args)=>{queries.push(sql);return {rowCount:1};}};
+ await settleCompleted(pool,'2026-12');await beginPaid(pool,'PROD:2026-12-03:9');
+ assert.match(queries[0],/NOT b.cost_unknown/);assert.match(queries[0],/AI_EDITORIAL_APPROVED/);assert.match(queries[0],/estimated_micros<=/);assert.match(queries[1],/status IN \('RESERVED','IMAGE_CLAIMED'\)/);
+});

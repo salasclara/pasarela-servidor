@@ -21,14 +21,21 @@ async function init(pool){
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_production_budget_v1 (id text PRIMARY KEY, day text NOT NULL, month text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'RESERVED')");
  await pool.query('ALTER TABLE pasarela_production_budget_v1 ADD COLUMN IF NOT EXISTS estimated_micros bigint NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cost_unknown boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS paid_calls integer NOT NULL DEFAULT 0');
 }
+// Finalize only terminal image attempts or packages abandoned for over three hours.
+// Uncertain or over-reserve charges stay blocked. SETTLED never permits another paid call.
+async function settleCompleted(client,month){
+ await client.query("UPDATE pasarela_production_budget_v1 b SET status='SETTLED' WHERE b.month=$1 AND b.status IN ('RESERVED','IMAGE_CLAIMED') AND NOT b.cost_unknown AND b.estimated_micros<=b.reserved_cents::bigint*10000 AND (EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 a WHERE a.day=b.id AND a.status IN ('AI_EDITORIAL_APPROVED','AI_EDITORIAL_REJECTED')) OR b.created_at<now()-interval '3 hours')",[month]);
+}
 async function reservePackage(pool,c){
  if(!c)return false;
  await init(pool);
+ await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY,status text NOT NULL,created_at timestamptz DEFAULT now())");
  const client=await pool.connect();
  try{
  await client.query('BEGIN');
  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",['pasarela-budget:'+c.month]);
- const q=(await client.query("SELECT coalesce(sum(reserved_cents),0)::int AS total,count(*) FILTER(WHERE day=$2)::int AS daily,count(*) FILTER(WHERE id=$3)::int AS same,count(*)::int AS packages,count(*) FILTER(WHERE cost_unknown OR estimated_micros>reserved_cents::bigint*10000)::int AS exceptions FROM pasarela_production_budget_v1 WHERE month=$1",[c.month,c.day,c.id])).rows[0];
+ await settleCompleted(client,c.month);
+ const q=(await client.query("SELECT ceil(coalesce(sum(CASE WHEN status='SETTLED' THEN estimated_micros ELSE reserved_cents::bigint*10000 END),0)/10000.0)::int AS total,count(*) FILTER(WHERE day=$2)::int AS daily,count(*) FILTER(WHERE id=$3)::int AS same,count(*)::int AS packages,count(*) FILTER(WHERE cost_unknown OR estimated_micros>reserved_cents::bigint*10000)::int AS exceptions FROM pasarela_production_budget_v1 WHERE month=$1",[c.month,c.day,c.id])).rows[0];
  if(q.same||q.daily>=5||q.packages>=c.maxPackages||q.exceptions>0||q.total+c.opening+c.reserve>c.budget){await client.query('ROLLBACK');return false;}
  const row=await client.query("INSERT INTO pasarela_production_budget_v1(id,day,month,reserved_cents) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id",[c.id,c.day,c.month,c.reserve]);
  await client.query('COMMIT');return !!row.rowCount;
@@ -39,7 +46,7 @@ async function claimImage(pool,id){
 }
 // Mark a paid call before dispatch. An interrupted response is never treated as free.
 async function beginPaid(pool,id){
- const q=await pool.query("UPDATE pasarela_production_budget_v1 SET cost_unknown=true,paid_calls=paid_calls+1 WHERE id=$1 AND cost_unknown=false AND paid_calls<4 AND estimated_micros<reserved_cents::bigint*10000 RETURNING id",[id]);
+ const q=await pool.query("UPDATE pasarela_production_budget_v1 SET cost_unknown=true,paid_calls=paid_calls+1 WHERE id=$1 AND status IN ('RESERVED','IMAGE_CLAIMED') AND cost_unknown=false AND paid_calls<4 AND estimated_micros<reserved_cents::bigint*10000 RETURNING id",[id]);
  return !!q.rowCount;
 }
 async function finishPaid(pool,id,provider,usage){
@@ -48,4 +55,4 @@ async function finishPaid(pool,id,provider,usage){
  const q=await pool.query("UPDATE pasarela_production_budget_v1 SET estimated_micros=estimated_micros+$2,cost_unknown=false WHERE id=$1 AND cost_unknown=true RETURNING (estimated_micros<=reserved_cents::bigint*10000) AS within_reserve",[id,micros]);
  return q.rows?.[0]?.within_reserve===true;
 }
-module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid};
+module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted};
