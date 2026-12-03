@@ -1,7 +1,7 @@
 'use strict';
 // HOME-specific no-crop layouts; preserves the source photograph and material colors.
 const {createCanvas}=require('@napi-rs/canvas');
-const {enhanceEditorialCanvas}=require('./PasarelaFashionEnhancementV1');
+const {enhanceEditorialCanvas}=require('./Latina768EditorialEnhancementV1');
 function composeFancyHomeLayout(photo,title,width,height){
  if(width!==1080||![1350,1920].includes(height))throw Error('INVALID_LAYOUT_DIMENSIONS');
  const story=height===1920, top=story?232:0,bottom=story?250:0,header=story?78:82,footer=story?258:220;
