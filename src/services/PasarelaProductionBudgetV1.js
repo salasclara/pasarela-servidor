@@ -1,5 +1,6 @@
 'use strict';
 // Reserved package allowance, not a provider-enforced invoice cap. Count rejected/uncertain attempts.
+const {estimateMicros}=require('./PasarelaUsageCostV1');
 const SLOTS=[9,12,15,18,21];
 function preparationSlot(now=new Date()){
  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
@@ -10,12 +11,15 @@ function preparationSlot(now=new Date()){
 }
 function config(env=process.env,now=new Date()){
  if(env.PASARELA_PRODUCTION_ENABLED!=='yes')return null;
+ const maxPackages=Number(env.PASARELA_PRODUCTION_MAX_PACKAGES??'1');
+ if(!Number.isSafeInteger(maxPackages)||maxPackages<1||maxPackages>155)return null;
  const slot=preparationSlot(now),budget=Number(env.PASARELA_API_MONTHLY_BUDGET_CENTS),reserve=Number(env.PASARELA_PACKAGE_RESERVE_CENTS),opening=Number(env.PASARELA_API_MONTH_OPENING_CENTS);
  if(!slot||!Number.isSafeInteger(budget)||budget<1||budget>2000||!Number.isSafeInteger(reserve)||reserve<1||reserve>budget||!Number.isSafeInteger(opening)||opening<0||opening>budget||env.PASARELA_API_BUDGET_MONTH!==slot.month||env.PASARELA_API_MONTH_OPENING_CENTS===undefined)return null;
- return {...slot,budget,reserve,opening};
+ return {...slot,budget,reserve,opening,maxPackages};
 }
 async function init(pool){
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_production_budget_v1 (id text PRIMARY KEY, day text NOT NULL, month text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'RESERVED')");
+ await pool.query('ALTER TABLE pasarela_production_budget_v1 ADD COLUMN IF NOT EXISTS estimated_micros bigint NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cost_unknown boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS paid_calls integer NOT NULL DEFAULT 0');
 }
 async function reservePackage(pool,c){
  if(!c)return false;
@@ -24,8 +28,8 @@ async function reservePackage(pool,c){
  try{
  await client.query('BEGIN');
  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",['pasarela-budget:'+c.month]);
- const q=(await client.query("SELECT coalesce(sum(reserved_cents),0)::int AS total,count(*) FILTER(WHERE day=$2)::int AS daily,count(*) FILTER(WHERE id=$3)::int AS same FROM pasarela_production_budget_v1 WHERE month=$1",[c.month,c.day,c.id])).rows[0];
- if(q.same||q.daily>=5||q.total+c.opening+c.reserve>c.budget){await client.query('ROLLBACK');return false;}
+ const q=(await client.query("SELECT coalesce(sum(reserved_cents),0)::int AS total,count(*) FILTER(WHERE day=$2)::int AS daily,count(*) FILTER(WHERE id=$3)::int AS same,count(*)::int AS packages,count(*) FILTER(WHERE cost_unknown OR estimated_micros>reserved_cents::bigint*10000)::int AS exceptions FROM pasarela_production_budget_v1 WHERE month=$1",[c.month,c.day,c.id])).rows[0];
+ if(q.same||q.daily>=5||q.packages>=c.maxPackages||q.exceptions>0||q.total+c.opening+c.reserve>c.budget){await client.query('ROLLBACK');return false;}
  const row=await client.query("INSERT INTO pasarela_production_budget_v1(id,day,month,reserved_cents) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id",[c.id,c.day,c.month,c.reserve]);
  await client.query('COMMIT');return !!row.rowCount;
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
@@ -33,4 +37,15 @@ async function reservePackage(pool,c){
 async function claimImage(pool,id){
  const r=await pool.query("UPDATE pasarela_production_budget_v1 SET status='IMAGE_CLAIMED' WHERE id=$1 AND status='RESERVED' RETURNING id",[id]);return !!r.rowCount;
 }
-module.exports={preparationSlot,config,init,reservePackage,claimImage};
+// Mark a paid call before dispatch. An interrupted response is never treated as free.
+async function beginPaid(pool,id){
+ const q=await pool.query("UPDATE pasarela_production_budget_v1 SET cost_unknown=true,paid_calls=paid_calls+1 WHERE id=$1 AND cost_unknown=false AND paid_calls<4 AND estimated_micros<reserved_cents::bigint*10000 RETURNING id",[id]);
+ return !!q.rowCount;
+}
+async function finishPaid(pool,id,provider,usage){
+ const micros=estimateMicros(provider,usage);
+ if(micros===null)return false;
+ const q=await pool.query("UPDATE pasarela_production_budget_v1 SET estimated_micros=estimated_micros+$2,cost_unknown=false WHERE id=$1 AND cost_unknown=true RETURNING (estimated_micros<=reserved_cents::bigint*10000) AS within_reserve",[id,micros]);
+ return q.rows?.[0]?.within_reserve===true;
+}
+module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid};

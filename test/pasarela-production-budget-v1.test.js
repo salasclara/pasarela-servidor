@@ -1,8 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {preparationSlot,config,reservePackage,claimImage}=require('../src/services/PasarelaProductionBudgetV1');
+const {preparationSlot,config,reservePackage,claimImage,beginPaid,finishPaid}=require('../src/services/PasarelaProductionBudgetV1');
 const now=new Date('2026-12-03T14:00:00Z');
-const env={PASARELA_PRODUCTION_ENABLED:'yes',PASARELA_API_MONTHLY_BUDGET_CENTS:'2000',PASARELA_PACKAGE_RESERVE_CENTS:'20',PASARELA_API_MONTH_OPENING_CENTS:'100',PASARELA_API_BUDGET_MONTH:'2026-12'};
+const env={PASARELA_PRODUCTION_ENABLED:'yes',PASARELA_PRODUCTION_MAX_PACKAGES:'155',PASARELA_API_MONTHLY_BUDGET_CENTS:'2000',PASARELA_PACKAGE_RESERVE_CENTS:'20',PASARELA_API_MONTH_OPENING_CENTS:'100',PASARELA_API_BUDGET_MONTH:'2026-12'};
 test('prepares before each Dallas slot, not after cutoff, including summer',()=>{
  assert.equal(preparationSlot(now).id,'PROD:2026-12-03:9');
  assert.equal(preparationSlot(new Date('2026-07-01T16:00:00Z')).hour,12);
@@ -14,7 +14,7 @@ test('prepares before each Dallas slot, not after cutoff, including summer',()=>
 });
 test('reserve package before spending; budget and daily limits cannot be bypassed',async()=>{
  const c=config(env,now);
- for(const [q,expected] of [[{total:1880,daily:4,same:0},true],[{total:1881,daily:0,same:0},false],[{total:0,daily:5,same:0},false],[{total:0,daily:0,same:1},false]]){
+ for(const [q,expected] of [[{total:1880,daily:4,same:0},true],[{total:1881,daily:0,same:0},false],[{total:0,daily:5,same:0},false],[{total:0,daily:0,same:1},false],[{total:0,daily:0,same:0,packages:155},false],[{total:0,daily:0,same:0,exceptions:1},false]]){
  let writes=0,released=false;
  const client={query:async(sql)=>{if(sql.startsWith('SELECT coalesce'))return {rows:[q]};if(sql.startsWith('INSERT')){writes++;return {rowCount:1};}return {};},release:()=>{released=true;}};
  const pool={query:async()=>({}),connect:async()=>client};
@@ -26,4 +26,19 @@ test('an image claim never renews automatically',async()=>{
  const pool={query:async()=>{if(claimed)return {rowCount:0};claimed=true;return {rowCount:1};}};
  assert.equal(await claimImage(pool,'PROD:2026-12-03:9'),true);
  assert.equal(await claimImage(pool,'PROD:2026-12-03:9'),false);
+});
+
+test('meter uses public rates and blocks unknown costs',async()=>{
+ const {estimateMicros}=require('../src/services/PasarelaUsageCostV1');
+ assert.equal(estimateMicros('claude-sonnet-4-6',{input_tokens:2897,output_tokens:516,cache_read_input_tokens:0,cache_creation_input_tokens:0}),16431);
+ assert.equal(estimateMicros('openai-image-2.5-flare',{input_tokens:200,output_tokens:2000,input_tokens_details:{text_tokens:200,image_tokens:0}}),61000);
+ assert.equal(estimateMicros('openai-image-2.5-flare',{}),null);
+ assert.equal(config({...env,PASARELA_PRODUCTION_MAX_PACKAGES:undefined},now).maxPackages,1);
+ const queries=[];
+ const pool={query:async(sql,args)=>{queries.push({sql,args});return {rowCount:1,rows:[{within_reserve:true}]};}};
+ assert.ok(await beginPaid(pool,'PROD:2026-12-03:9'));
+ assert.equal(await finishPaid(pool,'PROD:2026-12-03:9','claude-sonnet-4-6',null),false);
+ assert.equal(queries.length,1);
+ assert.equal(await finishPaid(pool,'PROD:2026-12-03:9','claude-sonnet-4-6',{input_tokens:1000,output_tokens:200}),true);
+ assert.equal(queries.at(-1).args[1],6000);
 });

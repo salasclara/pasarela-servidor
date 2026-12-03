@@ -70,6 +70,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  await pool.query('ALTER TABLE pasarela_ai_editorial_attempts_v1 ADD COLUMN IF NOT EXISTS draft_summary jsonb, ADD COLUMN IF NOT EXISTS review_diagnostic jsonb, ADD COLUMN IF NOT EXISTS full_draft jsonb, ADD COLUMN IF NOT EXISTS image_usage jsonb, ADD COLUMN IF NOT EXISTS review_usage jsonb, ADD COLUMN IF NOT EXISTS recovery_usage jsonb, ADD COLUMN IF NOT EXISTS recovery_diagnostic jsonb');
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET draft_summary=$2::jsonb, full_draft=$3::jsonb WHERE day=$1',[day,JSON.stringify({headline:draft.headline,subject:draft.imageQuery,artStyle:artDirection(draft).id}),JSON.stringify(draft)]);
  stage='IMAGE_REQUEST';
+ if(production&&!await budget.beginPaid(pool,day)){await set('AI_EDITORIAL_BUDGET_BLOCKED');return null;}
  const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque',prompt:artBrief(draft)})});
  if(!res.ok){let code='';try{const e=await res.json();if(typeof e.error?.code==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(e.error.code))code='_'+e.error.code;}catch{}await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status+code);return null;}
  stage='IMAGE_RESPONSE';
@@ -80,6 +81,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  await pool.query('ALTER TABLE pasarela_ai_editorial_attempts_v1 ADD COLUMN IF NOT EXISTS raw_image bytea');
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET raw_image=$2,image_usage=$3::jsonb WHERE day=$1',[day,bytes,JSON.stringify(usageOf(data))]);
  if(bytes.length<24||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw Error('INVALID_JPEG');
+ if(production&&!await budget.finishPaid(pool,day,'openai-image-2.5-flare',usageOf(data))){await set('AI_EDITORIAL_USAGE_UNKNOWN_OR_OVER_RESERVE');return null;}
  stage='IMAGE_DECODE';
  const image=await decodeEditorialJPEG(bytes);
  if(image.width<800||image.height<1000||image.width>4096||image.height>4096||image.width*image.height>12000000)throw Error('INVALID_DIMENSIONS');
@@ -87,18 +89,21 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  const {createCanvas}=require('@napi-rs/canvas');const canvas=createCanvas(640,960);canvas.getContext('2d').drawImage(image,0,0,640,960);
  stage='VISION_REQUEST';
  const reviewBytes=bytes.length<=4000000?bytes:canvas.toBuffer('image/jpeg',90);
+ if(production&&!await budget.beginPaid(pool,day)){await set('AI_EDITORIAL_BUDGET_BLOCKED');return null;}
  const review=await requestDigitalReview({draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'});
  if(!review.ok){await set('AI_EDITORIAL_REVIEW_HTTP_'+review.status);return null;}
  stage='VISION_RESPONSE';
  const result=await review.json();let diagnostic=assess(result),finalDraft=draft;
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET review_diagnostic=$2::jsonb,review_usage=$3::jsonb WHERE day=$1',[day,JSON.stringify({...diagnostic,artStyle:artDirection(draft).id}),JSON.stringify(usageOf(result))]);
+ if(production&&!await budget.finishPaid(pool,day,'claude-sonnet-4-6',usageOf(result))){await set('AI_EDITORIAL_USAGE_UNKNOWN_OR_OVER_RESERVE');return null;}
  console.log(JSON.stringify({status:'AI_EDITORIAL_REVIEW_DIAGNOSTIC',...diagnostic,artStyle:artDirection(draft).id}));
  // A single optional review of a materially narrower angle; no regeneration and no second attempt for bad pixels.
  const candidate=env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'?recoveryDraft(draft,diagnostic,new Date()):null;
- if(candidate){stage='RECOVERY_REVIEW';const recovered=await requestDigitalReview({draft:candidate,originalDraft:draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:false});
+ if(candidate){stage='RECOVERY_REVIEW';if(production&&!await budget.beginPaid(pool,day)){await set('AI_EDITORIAL_RECOVERY_BUDGET_BLOCKED');return null;}const recovered=await requestDigitalReview({draft:candidate,originalDraft:draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:false});
  if(!recovered.ok){await set('AI_EDITORIAL_RECOVERY_HTTP_'+recovered.status);return null;}
  const recoveredResult=await recovered.json();diagnostic=assess(recoveredResult);finalDraft=candidate;
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET recovery_diagnostic=$2::jsonb,recovery_usage=$3::jsonb WHERE day=$1',[day,JSON.stringify({review:diagnostic,draft:candidate}),JSON.stringify(usageOf(recoveredResult))]);
+ if(production&&!await budget.finishPaid(pool,day,'claude-sonnet-4-6',usageOf(recoveredResult))){await set('AI_EDITORIAL_USAGE_UNKNOWN_OR_OVER_RESERVE');return null;}
  }
  const evidence=approvedEvidence(diagnostic,bytes,artDirection(finalDraft).id,MODEL);
  if(!evidence){await set('AI_EDITORIAL_REJECTED');return null;}
