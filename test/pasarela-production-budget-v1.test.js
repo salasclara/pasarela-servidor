@@ -49,3 +49,10 @@ test('settlement only releases known terminal costs and settled rows cannot disp
  await settleCompleted(pool,'2026-12');await beginPaid(pool,'PROD:2026-12-03:9');
  assert.match(queries[0],/NOT b.cost_unknown/);assert.match(queries[0],/AI_EDITORIAL_APPROVED/);assert.match(queries[0],/estimated_micros<=/);assert.match(queries[1],/status IN \('RESERVED','IMAGE_CLAIMED'\)/);
 });
+
+test('reservation diagnostics identify all blocking conditions without changing budget rules',()=>{
+ const {reservationBlockReasons}=require('../src/services/PasarelaProductionBudgetV1');
+ const c=config(env,now);
+ assert.deepEqual(reservationBlockReasons({total:0,daily:0,same:0,packages:0,exceptions:0},c),[]);
+ assert.deepEqual(reservationBlockReasons({total:1881,daily:5,same:1,packages:155,exceptions:1},c),['SLOT_ALREADY_RESERVED','DAILY_PACKAGE_LIMIT','MONTHLY_PACKAGE_LIMIT','UNRECONCILED_OR_OVER_RESERVE_COST','MONTHLY_BUDGET_LIMIT']);
+});

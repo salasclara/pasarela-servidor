@@ -26,6 +26,15 @@ async function init(pool){
 async function settleCompleted(client,month){
  await client.query("UPDATE pasarela_production_budget_v1 b SET status='SETTLED' WHERE b.month=$1 AND b.status IN ('RESERVED','IMAGE_CLAIMED') AND NOT b.cost_unknown AND b.estimated_micros<=b.reserved_cents::bigint*10000 AND (EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 a WHERE a.day=b.id AND a.status IN ('AI_EDITORIAL_APPROVED','AI_EDITORIAL_REJECTED')) OR b.created_at<now()-interval '3 hours')",[month]);
 }
+function reservationBlockReasons(q,c){
+ const reasons=[];
+ if(q.same)reasons.push('SLOT_ALREADY_RESERVED');
+ if(q.daily>=5)reasons.push('DAILY_PACKAGE_LIMIT');
+ if(q.packages>=c.maxPackages)reasons.push('MONTHLY_PACKAGE_LIMIT');
+ if(q.exceptions>0)reasons.push('UNRECONCILED_OR_OVER_RESERVE_COST');
+ if(q.total+c.opening+c.reserve>c.budget)reasons.push('MONTHLY_BUDGET_LIMIT');
+ return reasons;
+}
 async function reservePackage(pool,c){
  if(!c)return false;
  await init(pool);
@@ -36,7 +45,11 @@ async function reservePackage(pool,c){
  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",['pasarela-budget:'+c.month]);
  await settleCompleted(client,c.month);
  const q=(await client.query("SELECT ceil(coalesce(sum(CASE WHEN status='SETTLED' THEN estimated_micros ELSE reserved_cents::bigint*10000 END),0)/10000.0)::int AS total,count(*) FILTER(WHERE day=$2)::int AS daily,count(*) FILTER(WHERE id=$3)::int AS same,count(*)::int AS packages,count(*) FILTER(WHERE cost_unknown OR estimated_micros>reserved_cents::bigint*10000)::int AS exceptions FROM pasarela_production_budget_v1 WHERE month=$1",[c.month,c.day,c.id])).rows[0];
- if(q.same||q.daily>=5||q.packages>=c.maxPackages||q.exceptions>0||q.total+c.opening+c.reserve>c.budget){await client.query('ROLLBACK');return false;}
+ const reasons=reservationBlockReasons(q,c);
+ if(reasons.length){
+ console.log(JSON.stringify({status:'PRODUCTION_RESERVATION_BLOCKED',slot:c.id,reasons,committedCents:q.total,openingCents:c.opening,reserveCents:c.reserve,budgetCents:c.budget,dailyPackages:q.daily,monthlyPackages:q.packages,maxPackages:c.maxPackages,unreconciledCount:q.exceptions}));
+ await client.query('ROLLBACK');return false;
+ }
  const row=await client.query("INSERT INTO pasarela_production_budget_v1(id,day,month,reserved_cents) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id",[c.id,c.day,c.month,c.reserve]);
  await client.query('COMMIT');return !!row.rowCount;
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
@@ -55,4 +68,4 @@ async function finishPaid(pool,id,provider,usage){
  const q=await pool.query("UPDATE pasarela_production_budget_v1 SET estimated_micros=estimated_micros+$2,cost_unknown=false WHERE id=$1 AND cost_unknown=true RETURNING (estimated_micros<=reserved_cents::bigint*10000) AS within_reserve",[id,micros]);
  return q.rows?.[0]?.within_reserve===true;
 }
-module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted};
+module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted,reservationBlockReasons};

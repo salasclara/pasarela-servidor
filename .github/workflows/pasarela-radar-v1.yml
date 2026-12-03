@@ -1,7 +1,7 @@
 name: Pasarela radar isolated tests
 on:
   push:
-    branches: [pasarela-viral-radar-v1, pasarela-editorial-inclusive-v1]
+    branches: [pasarela-viral-radar-v1, pasarela-editorial-inclusive-v1, pasarela-budget-diagnostics-v1]
   workflow_dispatch:
 permissions:
   contents: read
