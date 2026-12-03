@@ -4,7 +4,7 @@ const {selectHomeArtDirection,productImagePolicy,buildFancyHomeImagePrompt,evalu
 const {renderFancyHomeVisual}=require('../src/services/FancyHomeAIVisualV1');
 async function run(){
  assert.equal(selectHomeArtDirection({title:'Organize kitchen drawers'}).id,'HOME_ORGANIZATION');
- assert.equal(selectHomeArtDirection({title:'Warm lifestyle routine at home'}).id,'INTERIOR_DESIGN_EDITORIAL');
+ assert.equal(selectHomeArtDirection({title:'Warm lifestyle routine at home'}).id,'LIFESTYLE_HOME');
  assert.equal(productImagePolicy({hasSpecificRetailProduct:true}).allowed,false);
  assert.equal(productImagePolicy({hasSpecificRetailProduct:true,authorizedProductImage:true}).mode,'AUTHORIZED_PRODUCT_IMAGE');
  assert.equal(buildFancyHomeImagePrompt({title:'Kitchen refresh',artStyle:'BEFORE_AFTER'}).allowed,false);
