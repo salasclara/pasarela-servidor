@@ -25,7 +25,7 @@ function config(env=process.env,now=new Date()){
  return {month,cap,reserve,opening};
 }
 async function init(pool){
- await pool.query("CREATE TABLE IF NOT EXISTS fancy_home_production_budget_v1 (id text PRIMARY KEY, month text NOT NULL, draft_key text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), estimated_micros bigint NOT NULL DEFAULT 0, paid_calls integer NOT NULL DEFAULT 0, cost_unknown boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'RESERVED', created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(month,draft_key))");
+ await pool.query("CREATE TABLE IF NOT EXISTS fancy_home_production_budget_v1 (id text PRIMARY KEY, month text NOT NULL, draft_key text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), estimated_micros bigint NOT NULL DEFAULT 0, paid_calls integer NOT NULL DEFAULT 0, cost_unknown boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'RESERVED', external_post_id text, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(month,draft_key))");
 }
 async function reservePackage(pool,cfg,draftKey){
  if(!cfg||!pool||typeof draftKey!=='string'||!draftKey.trim())return null;
@@ -42,6 +42,13 @@ async function reservePackage(pool,cfg,draftKey){
   await client.query('COMMIT');return id;
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
 }
+async function linkFacebookPost(pool,id,externalPostId){
+ if(typeof externalPostId!=='string'||!externalPostId.trim()||externalPostId.length>200)return null;
+ await pool.query('ALTER TABLE fancy_home_production_budget_v1 ADD COLUMN IF NOT EXISTS external_post_id text');
+ await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_fancy_home_budget_external_post ON fancy_home_production_budget_v1(external_post_id) WHERE external_post_id IS NOT NULL');
+ const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET external_post_id=$2 WHERE id=$1 AND status='SETTLED' AND cost_unknown=false AND external_post_id IS NULL RETURNING estimated_micros",[id,externalPostId]);
+ return r.rowCount?Number(r.rows[0].estimated_micros):null;
+}
 async function beginPaid(pool,id){
  const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET cost_unknown=true,paid_calls=paid_calls+1 WHERE id=$1 AND status='RESERVED' AND cost_unknown=false AND paid_calls<5 AND estimated_micros<reserved_cents::bigint*10000 RETURNING id",[id]);return !!r.rowCount;
 }
@@ -57,4 +64,4 @@ async function reconcileUnused(pool,id,{confirmedZeroPaidCalls=false}={}){
  if(!confirmedZeroPaidCalls)return false;
  const r=await pool.query("UPDATE fancy_home_production_budget_v1 SET status='SETTLED',reserved_cents=1 WHERE id=$1 AND paid_calls=0 AND cost_unknown=false AND status='RESERVED' RETURNING id",[id]);return !!r.rowCount;
 }
-module.exports={estimateMicros,monthChicago,config,init,reservePackage,beginPaid,finishPaid,settlePackage,reconcileUnused};
+module.exports={estimateMicros,monthChicago,config,init,reservePackage,linkFacebookPost,beginPaid,finishPaid,settlePackage,reconcileUnused};
