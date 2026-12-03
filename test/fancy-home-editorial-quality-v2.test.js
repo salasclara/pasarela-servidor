@@ -12,6 +12,6 @@ assert.equal(assessHomeReview({...pass,appeal:18}).approved,false);
 const weakMatch=assessHomeReview({...pass,match:10,matchesTheme:false,suggestion:{usable:true,headline:'Organiza mejor tu despensa',context:'Una guía sencilla para agrupar alimentos y aprovechar cada estante.',question:'¿Qué zona te cuesta más mantener ordenada?'}});
 assert.equal(weakMatch.visualPass,true);assert.equal(weakMatch.matchPass,false);assert.equal(weakMatch.suggestion.usable,true);
 const proposal=createHomeRecoveryProposal({draft:{slug:'ordenar-despensa'},review:weakMatch,sourceEvidence:{topic:'organización de despensas',socialViralityConfirmed:false,researchSources:[]},imageSha256:'a'.repeat(64)});
-assert.equal(proposal.status,'RECOVERY_PROPOSED_REQUIRES_EDITORIAL_REVIEW');assert.equal(proposal.requiresNewVisual,false);assert.equal(proposal.webApproved,false);assert.equal(proposal.distributionApproved,false);
+assert.equal(proposal.status,'RECOVERY_PROPOSED_REQUIRES_EDITORIAL_REVIEW');assert.equal(proposal.sourceDraftSlug,'ordenar-despensa');assert.equal(proposal.requiresNewVisual,false);assert.equal(proposal.webApproved,false);assert.equal(proposal.distributionApproved,false);
 assert.equal(createHomeRecoveryProposal({draft:{},review:ok,viralEvidence:{topic:'x'},imageSha256:'a'.repeat(64)}),null);
 console.log('Fancy HOME Digital Magazine Quality V2 and recovery checks passed');
