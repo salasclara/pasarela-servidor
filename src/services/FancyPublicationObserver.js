@@ -8,10 +8,14 @@ function createFancyPublicationObserver(pool) {
 
   async function observeFacebookPublication(input) {
     let productionCostMicros = null;
-    if (input.productionBudgetId && input.externalPostId) {
+    if (input.externalPostId) {
       try {
-        productionCostMicros = await require('./FancyHomeProductionBudgetV1')
-          .linkFacebookPost(pool, input.productionBudgetId, input.externalPostId);
+        const budget = require('./FancyHomeProductionBudgetV1');
+        productionCostMicros = input.productionBudgetId
+          ? await budget.linkFacebookPost(pool, input.productionBudgetId, input.externalPostId)
+          : input.articleSlug
+            ? await budget.linkFacebookPostByDraftSlug(pool, input.articleSlug, input.externalPostId)
+            : null;
       } catch (_error) {
         // A missing cost link must never block recording a successful publication.
       }
