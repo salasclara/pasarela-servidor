@@ -101,7 +101,7 @@ async function runFancyHomeDiscovery({
     });
     let visualStatus = 'NOT_REQUESTED';
     if (proposal && env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes') {
-      const generated = await renderFancyHomeVisual(proposal.draft, { pool, env });
+      const generated = await renderFancyHomeVisual({ ...proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle }, { pool, env });
       visualStatus = generated.status;
       if (generated.status === 'AI_EDITORIAL_APPROVED') {
         proposal.visual = generated.visual;
