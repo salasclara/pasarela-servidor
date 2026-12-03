@@ -1,0 +1,68 @@
+'use strict';
+// Cost-gated, one-attempt-per-draft Fancy HOME visual generation.
+// Stores attempt evidence in Fancy's own PostgreSQL table; never calls Pasarela's renderer.
+const {createHash}=require('node:crypto');
+const {decodeEditorialJPEG}=require('./FancyHomeJPEGDecodeV1');
+const {buildFancyHomeImagePrompt,evaluateHomeVisual,selectHomeArtDirection,productImagePolicy}=require('./FancyHomeArtDirectionV1');
+const {composeFancyHomeLayout}=require('./FancyHomeEditorialLayoutV1');
+const MODEL='gpt-image-2.5-flare';
+function sha(bytes){return createHash('sha256').update(bytes).digest('hex');}
+async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch}={}){
+ if(env.FANCY_HOME_AI_VISUAL_ENABLED!=='yes')return {status:'DISABLED'};
+ if(!pool||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)return {status:'CONFIGURATION_REQUIRED'};
+ if(!draft||draft.category!=='HOME'||typeof draft.slug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug))return {status:'INVALID_HOME_DRAFT'};
+ const retail=/\b(?:amazon|affiliate|product recommendation|buy this|shop this|product link|producto recomendado|enlace de compra)\b/i.test([draft.title,draft.visualBrief,...(draft.sections||[]).map(s=>s.body)].join(' '));
+ const productPolicy=productImagePolicy({hasSpecificRetailProduct:retail,authorizedProductImage:draft.authorizedProductImage===true});
+ if(!productPolicy.allowed)return {status:productPolicy.reason};
+ const direction=selectHomeArtDirection({title:draft.title,visualBrief:draft.visualBrief});
+ const prompt=buildFancyHomeImagePrompt({title:draft.title,visualBrief:draft.visualBrief,artStyle:direction.id});
+ if(!prompt.allowed)return {status:prompt.reason,artStyle:direction.id};
+ await pool.query("CREATE TABLE IF NOT EXISTS fancy_home_ai_visual_attempts_v1 (draft_slug text PRIMARY KEY, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), art_style text NOT NULL, review_diagnostic jsonb, raw_image bytea)");
+ const reserved=await pool.query("INSERT INTO fancy_home_ai_visual_attempts_v1(draft_slug,status,art_style) VALUES($1,'REQUEST_STARTED',$2) ON CONFLICT DO NOTHING RETURNING draft_slug",[draft.slug,direction.id]);
+ if(!reserved.rowCount)return {status:'ATTEMPT_ALREADY_RESERVED'};
+ const set=async(status,diagnostic=null)=>{await pool.query('UPDATE fancy_home_ai_visual_attempts_v1 SET status=$2,review_diagnostic=$3::jsonb WHERE draft_slug=$1',[draft.slug,status,diagnostic?JSON.stringify(diagnostic):null]);};
+ let stage='IMAGE_REQUEST';
+ try{
+  const response=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque',prompt:prompt.prompt})});
+  if(!response.ok){await set('IMAGE_HTTP_'+response.status);return {status:'IMAGE_HTTP_'+response.status};}
+  const data=await response.json(),b64=data.data?.[0]?.b64_json;
+  if(typeof b64!=='string'||b64.length>24000000)throw Error('INVALID_IMAGE_RESPONSE');
+  const bytes=Buffer.from(b64,'base64');
+  await pool.query('UPDATE fancy_home_ai_visual_attempts_v1 SET raw_image=$2 WHERE draft_slug=$1',[draft.slug,bytes]);
+  stage='IMAGE_DECODE';
+  const image=await decodeEditorialJPEG(bytes);
+  stage='VISION_REVIEW';
+  const small=require('@napi-rs/canvas').createCanvas(640,960);
+  small.getContext('2d').drawImage(image,0,0,640,960);
+  const review=await reviewImage({draft,style:direction,bytes:small.toBuffer('image/png'),apiKey:env.ANTHROPIC_API_KEY,fetcher});
+  if(!review.ok){await set('REVIEW_HTTP_'+review.status);return {status:'REVIEW_HTTP_'+review.status};}
+  const result=await review.json(),raw=result.content?.find(x=>x.type==='tool_use'&&x.name==='review_home_image')?.input;
+  const evidence=evaluateHomeVisual(raw);
+  const diagnostic={score:evidence?.score??null,criteria:evidence?.criteria??null,artStyle:direction.id,approved:!!evidence};
+  await set(evidence?'AI_EDITORIAL_APPROVED':'AI_EDITORIAL_REJECTED',diagnostic);
+  if(!evidence)return {status:'AI_EDITORIAL_REJECTED',visualEvidence:diagnostic};
+  stage='COMPOSITION';
+  const feed=composeFancyHomeLayout({image},draft.title,1080,1350),story=composeFancyHomeLayout({image},draft.title,1080,1920);
+  return {status:'AI_EDITORIAL_APPROVED',artStyle:direction.id,visualEvidence:{...evidence,imageSha256:sha(bytes)},visual:{
+   imageBase64:bytes.toString('base64'),imageSha256:sha(bytes),mimeType:'image/jpeg',
+   feedBase64:feed.toString('base64'),feedSha256:sha(feed),feedMimeType:'image/png',
+   storyBase64:story.toString('base64'),storySha256:sha(story),storyMimeType:'image/png'
+  }};
+ }catch(error){
+  const kind=error?.name==='TimeoutError'||error?.name==='AbortError'?'TIMEOUT':'ERROR';
+  await set('UNCERTAIN_'+stage+'_'+kind);
+  return {status:'UNCERTAIN_'+stage+'_'+kind};
+ }
+}
+async function reviewImage({draft,style,bytes,apiKey,fetcher}){
+ const MAX=require('./FancyHomeArtDirectionV1').REVIEW_MAX;
+ const properties=Object.fromEntries(Object.entries(MAX).map(([k,max])=>[k,{type:'integer',minimum:0,maximum:max}]));
+ for(const k of ['matchesTheme','noMisleadingProduct','noCriticalDefects'])properties[k]={type:'boolean'};
+ return fetcher('https://api.anthropic.com/v1/messages',{method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'},body:JSON.stringify({
+  model:'claude-sonnet-4-6',max_tokens:600,system:'You are a strict art director for Fancy By Roxette HOME. Evaluate relevance, editorial quality, composition, material fidelity, lighting and realism equally as specified. Reject implausible space geometry, altered textures or colors, text/logos, misleading representations of named retail products, synthetic before-and-after scenes, and critical defects. Judge the actual photograph conservatively. Use the tool only.',
+  tools:[{name:'review_home_image',description:'Strict Fancy HOME visual review. Scores must follow maxima.',input_schema:{type:'object',properties,required:[...Object.keys(MAX),'matchesTheme','noMisleadingProduct','noCriticalDefects'],additionalProperties:false}}],
+  tool_choice:{type:'tool',name:'review_home_image',disable_parallel_tool_use:true},
+  messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/png',data:bytes.toString('base64')}},{type:'text',text:JSON.stringify({headline:draft.title,visualBrief:draft.visualBrief,artStyle:style.id})}]}]
+ })});
+}
+module.exports={renderFancyHomeVisual,MODEL,reviewImage};
