@@ -101,6 +101,11 @@ async function runFancyHomeDiscovery({
     });
     let visualStatus = 'NOT_REQUESTED';
     if (proposal && env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes') {
+      // Never pay to generate a visual unless it can be staged for editorial review.
+      if (env.FANCY_HOME_SAVE_REVIEW !== 'yes' || !env.FANCY_EDITORIAL_GITHUB_TOKEN) {
+        return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
+          visualStatus: 'BLOCKED_PRIVATE_REVIEW_STORAGE_REQUIRED', draftSaved: false };
+      }
       const generated = await renderFancyHomeVisual({ ...proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle }, { pool, env });
       visualStatus = generated.status;
       if (generated.status === 'AI_EDITORIAL_APPROVED') {
