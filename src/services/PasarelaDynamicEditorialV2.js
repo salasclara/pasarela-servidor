@@ -50,7 +50,7 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  const recent=await pool.query("SELECT theme,caption,created_at FROM pasarela_viral_outbox_v1 WHERE status IN ('PREVIEW','RESERVED','FEED_SENT','PUBLISHED','RECONCILE_REQUIRED') AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 100");
  const used=new Set(recent.rows.filter(r=>now.getTime()-new Date(r.created_at).getTime()<86400000).map(r=>normalize(r.theme)));
  const options=seeds.filter(s=>!used.has(normalize(s.theme))).slice(0,5);if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
- const window=editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes');
+ const window=editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?':pilot-2':'');
  let lock=await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window]);
  // One migration recovery only for the observed invalid response on Dec 1 at 15:23 Dallas.
  if(!lock.rowCount&&window==='2026-12-01:18')lock=await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window+':format-recovery']);

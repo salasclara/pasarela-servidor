@@ -35,10 +35,10 @@ test('model diagnostic only requests metadata; no paid image request',async()=>{
 test('live budget is one total reservation, never replenished by the calendar',async()=>{
  const {imageAttemptKey,imageAttemptAvailable}=require('../src/services/PasarelaAIEditorialV1');
  const env={PASARELA_AI_EDITORIAL_ENABLED:'yes',PASARELA_AI_EDITORIAL_PUBLISH_ENABLED:'yes',OPENAI_API_KEY:'test',ANTHROPIC_API_KEY:'test'};
- assert.equal(imageAttemptKey(env),'LIVE-PILOT-1');
+ assert.equal(imageAttemptKey(env),'LIVE-PILOT-2');
  assert.equal(imageAttemptKey({...env,PASARELA_AI_EDITORIAL_PUBLISH_ENABLED:'no'}),'PILOT-1');
  let used=false,calls=0;
- const pool={query:async(sql,args)=>{if(sql.startsWith('SELECT day'))return {rowCount:used?1:0};if(sql.startsWith('INSERT')){assert.equal(args[0],'LIVE-PILOT-1');if(used)return {rowCount:0};used=true;}return {rowCount:1};}};
+ const pool={query:async(sql,args)=>{if(sql.startsWith('SELECT status'))return {rows:[{status:'AI_EDITORIAL_REJECTED'}]};if(sql.startsWith('SELECT day'))return {rowCount:used?1:0};if(sql.startsWith('INSERT')){assert.equal(args[0],'LIVE-PILOT-2');if(used)return {rowCount:0};used=true;}return {rowCount:1};}};
  assert.equal(await imageAttemptAvailable(pool,env),true);
  const draft={headline:'Moda de invierno',caption:'Texto',imageQuery:'winter clothing',format:'ORIGINAL_LIFESTYLE_DISCUSSION',viralEvidence:{provider:'YouTube Data API'}};
  const fetcher=async()=>{calls++;return {ok:false,status:429,json:async()=>({error:{code:'rate_limit'}})};};
@@ -76,4 +76,14 @@ test('each art direction uses matching generation and review instructions withou
  }
  assert.equal(evaluate({...approved,editorial:21}),null);
  assert.equal(evaluate({...approved,noCriticalDefects:false}),null);
+});
+
+test('second live attempt cannot run unless first was explicitly rejected',async()=>{
+ const {imageAttemptAvailable}=require('../src/services/PasarelaAIEditorialV1');
+ const env={PASARELA_AI_EDITORIAL_ENABLED:'yes',PASARELA_AI_EDITORIAL_PUBLISH_ENABLED:'yes',OPENAI_API_KEY:'test',ANTHROPIC_API_KEY:'test'};
+ for(const status of ['REQUEST_STARTED','AI_EDITORIAL_APPROVED','AI_EDITORIAL_IMAGE_REQUEST_TIMEOUT_UNCERTAIN',undefined]){
+ const pool={query:async(sql)=>{if(sql.startsWith('SELECT status'))return {rows:status?[{status}]:[]};if(sql.startsWith('CREATE'))return {};throw Error('unexpected reservation');}};
+ assert.equal(await imageAttemptAvailable(pool,env),false);
+ assert.equal(await renderAIEditorial({format:'ORIGINAL_LIFESTYLE_DISCUSSION',viralEvidence:{provider:'YouTube Data API'}},{pool,env,fetcher:async()=>{throw Error('unexpected paid request');}}),null);
+ }
 });

@@ -3,12 +3,17 @@ const {createHash}=require('node:crypto');
 const {artDirection,isStyle}=require('./PasarelaArtDirectionV1');
 const {decodeEditorialJPEG}=require('./PasarelaJPEGDecodeV1');
 const {composeEditorialLayout:compose}=require('./PasarelaEditorialLayoutV2');
-const LIVE_PILOT_KEY='LIVE-PILOT-1';
+const LIVE_PILOT_KEY='LIVE-PILOT-2';
+// One additional attempt explicitly authorized after the first visual rejection.
+async function priorLiveRejected(pool){
+ const result=await pool.query("SELECT status FROM pasarela_ai_editorial_attempts_v1 WHERE day='LIVE-PILOT-1'");
+ return result.rows?.[0]?.status==='AI_EDITORIAL_REJECTED';
+}
 function imageAttemptKey(env=process.env){return env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?LIVE_PILOT_KEY:'PILOT-1';}
 async function imageAttemptAvailable(pool,env=process.env){
  if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)return false;
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
- return !(await pool.query('SELECT day FROM pasarela_ai_editorial_attempts_v1 WHERE day=$1',[imageAttemptKey(env)])).rowCount;
+ return await priorLiveRejected(pool)&&!(await pool.query('SELECT day FROM pasarela_ai_editorial_attempts_v1 WHERE day=$1',[imageAttemptKey(env)])).rowCount;
 }
 const MODEL='gpt-image-2.5-flare';
 const CREDIT='Imagen editorial ilustrativa generada con IA';
@@ -47,10 +52,11 @@ async function checkModelAccess({apiKey=process.env.OPENAI_API_KEY,fetcher=fetch
 }
 async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=new Date()}={}){
  if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY||!pool||!draft.viralEvidence||draft.format!=='ORIGINAL_LIFESTYLE_DISCUSSION'||(draft.artStyle!==undefined&&!isStyle(draft.artStyle)))return null;
- // One private attempt and one separately authorized live attempt total, even across days and restarts.
+ // One private attempt and one additional live attempt after the recorded first rejection.
  // Never retry uncertain requests. Production expansion requires a subsequent explicit change.
  const day=imageAttemptKey(env);
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
+ if(day===LIVE_PILOT_KEY&&!await priorLiveRejected(pool))return null;
  const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING day",[day]);
  if(!lock.rowCount)return null;
  const set=async status=>{await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET status=$2 WHERE day=$1',[day,status]);console.log(JSON.stringify({status}));};
