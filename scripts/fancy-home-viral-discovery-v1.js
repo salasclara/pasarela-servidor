@@ -99,13 +99,13 @@ async function runFancyHomeDiscovery({
       now
     });
     if (env.FANCY_HOME_SAVE_REVIEW !== 'yes')
-      return { ...summary, draft: proposal?.draft || null, visualBrief: proposal?.visualBrief || null, draftSaved: false };
+      return { ...summary, draft: proposal?.draft || null, visualBrief: proposal?.visualBrief || null, artStyle: proposal?.artStyle || null, visualPolicyVersion: proposal?.visualPolicyVersion || null, draftSaved: false };
     if (!env.FANCY_EDITORIAL_GITHUB_TOKEN) throw Error('FANCY_EDITORIAL_GITHUB_TOKEN required to save review draft');
     const { createFancyDraftReviewStore } = require('../src/services/FancyDraftReviewStoreV1');
     const saved = await createFancyDraftReviewStore({
       token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false
     }).save(proposal);
-    return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, draftSaved: saved.saved, reviewPath: saved.path, reviewBranch: saved.branch };
+    return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, draftSaved: saved.saved, reviewPath: saved.path, reviewBranch: saved.branch };
   } finally {
     if (pool) await pool.end();
   }
