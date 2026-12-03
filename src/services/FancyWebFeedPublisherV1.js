@@ -29,6 +29,13 @@ function createFancyFeedUpdater({token,repo='salasclara/fancy-by-roxette-web',br
      throw new Error('Article slug already exists in editorial feed; manual review required');
    }
    const visual=article.visual?normalizeVisual(article.visual):null;
+   if(visual && article.visual.imageSha256!=null){
+     if(!/^[a-f0-9]{64}$/.test(article.visual.imageSha256))throw Error('Invalid reviewed image digest');
+     visual.sha256=article.visual.imageSha256;
+     visual.rightsReviewed=true;
+     visual.reviewedBy=article.reviewed_by;
+     visual.reviewedAt=article.approved_at;
+   }
    const socialApproved=article.distributionApproved===true;
    if(socialApproved&&(!Number.isSafeInteger(article.revision)||article.revision<1))
      throw new Error('Social approval requires positive revision');

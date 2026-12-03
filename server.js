@@ -5360,6 +5360,8 @@ async function autoPublicarPaginasExtra(horaProgramada = 9) {
   for (const _pg of PAGES_EXTRA) {
     // Amar Es y Maravillas del Reino: solo a las 9 a. m.
     if (horaProgramada !== 9 && (_pg.tipo === 'amor' || /maravillas del reino/i.test(_pg.nombre))) continue;
+    // When web-first is active, the Fancy-only clock owns all three slots.
+    if (_pg.tipo === 'fancy' && process.env.FANCY_WEB_FIRST_MODE === 'yes') continue;
     if (!_pg.token) { console.log('[AutoPublish] Sin token:', _pg.nombre); continue; }
     try {
       await publicarCoverParaPagina(_pg, _titulo);
@@ -5585,6 +5587,12 @@ setInterval(async () => {
 
 console.log('[AutoPublish] Scheduler activado — publica a las 9am, 3pm y 9pm (Dallas Central Time)');
 
+// Isolated Fancy-only clock, off unless explicitly enabled.
+if (process.env.FANCY_WEB_FIRST_MODE === 'yes') {
+  try { require('./src/services/FancyWebFirstClockPreviewV1').startFancyWebFirstClock({ pool }); }
+  catch (_error) { console.error('[Fancy Web-First] Clock failed to start'); }
+}
+
 // FANCY PRODUCT FIND: 1 publicación diaria a las 12:00 PM Central.
 // Solo se activa con FANCY_APPROVED_ROTATION_ENABLED=true.
 const FANCY_PRODUCT_FIND_HOUR = 12;
@@ -5593,6 +5601,7 @@ function fechaActualCentral() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 setInterval(async () => {
+  if (process.env.FANCY_WEB_FIRST_MODE === 'yes') return;
   if (String(process.env.FANCY_APPROVED_ROTATION_ENABLED || '').toLowerCase() !== 'true') return;
   const hora = horaActualCentral();
   const min = new Date().getUTCMinutes();
@@ -5615,7 +5624,7 @@ console.log('[Fancy Product Find] 12:00 PM Central | enabled:', String(process.e
 // Fancy editorial web-first distribution: isolated opt-in, OFF by default.
 // Never changes existing Pasarela / other-page schedulers.
 // Stage-only unless a separate send switch and exact operator confirmation exist.
-if (process.env.FANCY_WEB_SOCIAL_SCHEDULER_ENABLED === 'yes') {
+if (process.env.FANCY_WEB_FIRST_MODE !== 'yes' && process.env.FANCY_WEB_SOCIAL_SCHEDULER_ENABLED === 'yes') {
   try {
     const { startScheduler } = require('./src/services/FancyWebSocialScheduleV1');
     startScheduler();

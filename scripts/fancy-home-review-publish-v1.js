@@ -60,9 +60,25 @@ function approveReviewedProposal(proposal) {
     throw Error('Human review metadata and all required checks must be complete');
   const draft = validateHomeArticle(proposal.draft);
   const article = approveDraft(draft, review);
-  const visual = normalizeVisual(proposal.visual);
-  article.visual = { ...visual, mimeType: proposal.visual.mimeType,
-    imageBase64: proposal.visual.imageBase64, imageSha256: proposal.visual.imageSha256 };
+  let visualInput = proposal.visual;
+  if (visualInput?.imagePath) {
+    const expectedPath = 'editorial-drafts/assets/' + draft.slug + '-web.jpg';
+    if (visualInput.imagePath !== expectedPath || typeof visualInput.imageBase64 !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(visualInput.imageSha256 || ''))
+      throw Error('Generated review image is incomplete or does not match this article');
+    const publicUrl = 'https://www.fancybyroxette.com/images/home/' + draft.slug + '-web.jpg';
+    visualInput = {
+      ...visualInput,
+      url: publicUrl,
+      sourceUrl: publicUrl,
+      credit: 'Imagen editorial generada con IA para Fancy By Roxette',
+      mimeType: 'image/jpeg',
+      rightsReviewed: review.imagesRightsReviewed === true
+    };
+  }
+  const visual = normalizeVisual(visualInput);
+  article.visual = { ...visual, rightsReviewed: review.imagesRightsReviewed === true, mimeType: visualInput.mimeType,
+    imageBase64: visualInput.imageBase64, imageSha256: visualInput.imageSha256 };
   if (!article.visual) throw Error('A licensed, reviewed hero image is required before web publication');
   article.discovery = proposal.discovery;
   return { article, review };
