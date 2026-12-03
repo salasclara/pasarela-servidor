@@ -47,7 +47,7 @@ function createFancyFacebookMetricsCollector(pool,{fetcher=fetch,apiVersion='v27
    const shares=nullableCount(post.shares?.count);
    let productionCostMicros=null;
    try {
-    const cost=await pool.query(\"SELECT estimated_micros FROM fancy_home_production_budget_v1 WHERE external_post_id=$1 AND status='SETTLED' AND cost_unknown=false LIMIT 1\",[String(externalPostId)]);
+    const cost=await pool.query("SELECT estimated_micros FROM fancy_home_production_budget_v1 WHERE external_post_id=$1 AND status='SETTLED' AND cost_unknown=false LIMIT 1",[String(externalPostId)]);
     productionCostMicros=cost.rows?.length?Number(cost.rows[0].estimated_micros):null;
    } catch (_error) { /* Cost remains pending if no settled Fancy budget link exists. */ }
    await ensureTable();
