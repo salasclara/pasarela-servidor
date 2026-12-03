@@ -7,6 +7,19 @@ function createFancyDraftReviewStore({token,fetchImpl=globalThis.fetch,dryRun=tr
  if(typeof fetchImpl!=='function')throw TypeError('fetch required');
  const base='https://api.github.com/repos/salasclara/fancy-by-roxette-web';
  const headers={'Authorization':'Bearer '+(token||''),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'FancyEditorialDraftReview'};
+ async function canSave(proposal){
+  if(!token)return {ok:false,reason:'REVIEW_TOKEN_REQUIRED'};
+  if(proposal?.status!=='draft'||proposal.requiresEditorialReview!==true||proposal.distributionApproved!==false||proposal.draft?.category!=='HOME')return {ok:false,reason:'INVALID_REVIEW_PROPOSAL'};
+  const draft=normalizeDraft(proposal.draft),relative='editorial-drafts/'+draft.slug+'.json';
+  const branchResp=await fetchImpl(base+'/branches/'+REVIEW_BRANCH,{headers});
+  if(!branchResp.ok)return {ok:false,reason:'PRIVATE_REVIEW_BRANCH_UNAVAILABLE'};
+  const paths=[relative,'editorial-drafts/assets/'+draft.slug+'-web.jpg','editorial-drafts/assets/'+draft.slug+'-feed.png','editorial-drafts/assets/'+draft.slug+'-story.png'];
+  for(const item of paths){
+   const response=await fetchImpl(base+'/contents/'+item+'?ref='+encodeURIComponent(REVIEW_BRANCH),{headers});
+   if(response.status!==404)return {ok:false,reason:'REVIEW_PATH_ALREADY_EXISTS_OR_UNVERIFIABLE'};
+  }
+  return {ok:true,path:relative,branch:REVIEW_BRANCH};
+ }
  async function save(proposal){
   if(proposal?.status!=='draft'||proposal.requiresEditorialReview!==true||proposal.distributionApproved!==false||proposal.draft?.category!=='HOME')throw Error('Only unapproved HOME proposals can be saved');
   const draft=normalizeDraft(proposal.draft),relative='editorial-drafts/'+draft.slug+'.json';
@@ -44,6 +57,6 @@ function createFancyDraftReviewStore({token,fetchImpl=globalThis.fetch,dryRun=tr
   if(!result.ok)throw Error('Draft review branch write failed: HTTP '+result.status);
   return {saved:true,dryRun:false,path:relative,assets:savedAssets,branch:REVIEW_BRANCH};
  }
- return {save};
+ return {save,canSave};
 }
 module.exports={REVIEW_BRANCH,createFancyDraftReviewStore};
