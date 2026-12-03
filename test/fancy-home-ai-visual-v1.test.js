@@ -8,7 +8,7 @@ async function run(){
  assert.equal(productImagePolicy({hasSpecificRetailProduct:true}).allowed,false);
  assert.equal(productImagePolicy({hasSpecificRetailProduct:true,authorizedProductImage:true}).mode,'AUTHORIZED_PRODUCT_IMAGE');
  assert.equal(buildFancyHomeImagePrompt({title:'Kitchen refresh',artStyle:'BEFORE_AFTER'}).allowed,false);
- const passing={...Object.fromEntries(Object.entries(REVIEW_MAX).map(([key,max])=>[key,max])),matchesTheme:true,noMisleadingProduct:true,noCriticalDefects:true};
+ const passing={...Object.fromEntries(Object.entries(REVIEW_MAX).map(([key,max])=>[key,max])),matchesTheme:true,styleFit:true,notMisleading:true,materialFidelity:true,noCriticalDefects:true};
  assert.equal(evaluateHomeVisual(passing).score,100);
  assert.equal(evaluateHomeVisual({...passing,match:0}),null);
  assert.equal(evaluateHomeVisual({...passing,notMisleading:false}),null);
