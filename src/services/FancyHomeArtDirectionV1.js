@@ -4,7 +4,7 @@ const STYLES = Object.freeze({
   INTERIOR_DESIGN_EDITORIAL: Object.freeze({
     label: 'Interior Design Editorial',
     description: 'Editorial interior photography with realistic scale, natural materials, lived-in detail and balanced light.',
-    cues: /interior|design|decor|room|living|bedroom|bath|home|espacio|interiorismo|decoracion|decoración/i
+    cues: /interior|design|decor|living room|bedroom|bathroom|espacio|interiorismo|decoracion|decoración/i
   }),
   HOME_ORGANIZATION: Object.freeze({
     label: 'Home Organization',
