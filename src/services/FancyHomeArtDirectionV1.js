@@ -69,7 +69,6 @@ function buildFancyHomeImagePrompt({ title = '', visualBrief = '', artStyle } = 
 }
 function evaluateHomeVisual(raw) {
   const result = assessHomeReview(raw);
-  if (!result.approved) return null;
-  return { ...result, approved: true, model: 'claude-sonnet-4-6' };
+  return { ...result, model: 'claude-sonnet-4-6' };
 }
 module.exports = { STYLES, STYLE_IDS, MIN_SCORE, REVIEW_MAX, selectHomeArtDirection, productImagePolicy, buildFancyHomeImagePrompt, evaluateHomeVisual };
