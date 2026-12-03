@@ -5,11 +5,13 @@ const {createHash}=require('node:crypto');
 const {decodeEditorialJPEG}=require('./FancyHomeJPEGDecodeV1');
 const {buildFancyHomeImagePrompt,evaluateHomeVisual,selectHomeArtDirection,productImagePolicy}=require('./FancyHomeArtDirectionV1');
 const {composeFancyHomeLayout}=require('./FancyHomeEditorialLayoutV1');
+const productionBudget=require('./FancyHomeProductionBudgetV1');
 const MODEL='gpt-image-2.5-flare';
 function sha(bytes){return createHash('sha256').update(bytes).digest('hex');}
-async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch}={}){
+async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch,budgetId}={}){
  if(env.FANCY_HOME_AI_VISUAL_ENABLED!=='yes')return {status:'DISABLED'};
  if(!pool||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)return {status:'CONFIGURATION_REQUIRED'};
+ if(env.FANCY_HOME_PRODUCTION_BUDGET_ENABLED!=='yes'||!budgetId)return {status:'BLOCKED_PRODUCTION_BUDGET_RESERVATION_REQUIRED'};
  if(!draft||draft.category!=='HOME'||typeof draft.slug!=='string'||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug))return {status:'INVALID_HOME_DRAFT'};
  const retail=/\b(?:amazon|affiliate|product recommendation|buy this|shop this|product link|producto recomendado|enlace de compra)\b/i.test([draft.title,draft.visualBrief,...(draft.sections||[]).map(s=>s.body)].join(' '));
  const productPolicy=productImagePolicy({hasSpecificRetailProduct:retail,authorizedProductImage:draft.authorizedProductImage===true});
@@ -24,9 +26,12 @@ async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch}=
  const set=async(status,diagnostic=null)=>{await pool.query('UPDATE fancy_home_ai_visual_attempts_v1 SET status=$2,review_diagnostic=$3::jsonb WHERE draft_slug=$1',[draft.slug,status,diagnostic?JSON.stringify(diagnostic):null]);};
  let stage='IMAGE_REQUEST';
  try{
+  if(!await productionBudget.beginPaid(pool,budgetId))return {status:'BLOCKED_PRODUCTION_BUDGET'};
   const response=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque',prompt:prompt.prompt})});
   if(!response.ok){await set('IMAGE_HTTP_'+response.status);return {status:'IMAGE_HTTP_'+response.status};}
-  const data=await response.json(),b64=data.data?.[0]?.b64_json;
+  const data=await response.json();
+  if(!await productionBudget.finishPaid(pool,budgetId,'openai-image-2.5-flare',data.usage))throw Error('IMAGE_USAGE_UNKNOWN_OR_OVER_RESERVE');
+  const b64=data.data?.[0]?.b64_json;
   if(typeof b64!=='string'||b64.length>24000000)throw Error('INVALID_IMAGE_RESPONSE');
   const bytes=Buffer.from(b64,'base64');
   await pool.query('UPDATE fancy_home_ai_visual_attempts_v1 SET raw_image=$2 WHERE draft_slug=$1',[draft.slug,bytes]);
@@ -35,9 +40,12 @@ async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch}=
   stage='VISION_REVIEW';
   const small=require('@napi-rs/canvas').createCanvas(640,960);
   small.getContext('2d').drawImage(image,0,0,640,960);
+  if(!await productionBudget.beginPaid(pool,budgetId))return {status:'BLOCKED_PRODUCTION_BUDGET'};
   const review=await reviewImage({draft,style:direction,bytes:small.toBuffer('image/png'),apiKey:env.ANTHROPIC_API_KEY,fetcher});
   if(!review.ok){await set('REVIEW_HTTP_'+review.status);return {status:'REVIEW_HTTP_'+review.status};}
-  const result=await review.json(),raw=result.content?.find(x=>x.type==='tool_use'&&x.name==='review_home_image')?.input;
+  const result=await review.json();
+  if(!await productionBudget.finishPaid(pool,budgetId,'claude-sonnet-4-6',result.usage))throw Error('REVIEW_USAGE_UNKNOWN_OR_OVER_RESERVE');
+  const raw=result.content?.find(x=>x.type==='tool_use'&&x.name==='review_home_image')?.input;
   const evidence=evaluateHomeVisual(raw);
   const diagnostic={score:evidence?.score??null,criteria:evidence?.criteria??null,artStyle:direction.id,approved:!!evidence,reviewVersion:'FANCY_HOME_DIGITAL_MAGAZINE_V2',reason:evidence?.reason??'VISUAL_OR_MATCH_REVIEW_FAILED',suggestion:evidence?.suggestion??null};
   await set(evidence?'AI_EDITORIAL_APPROVED':'AI_EDITORIAL_REJECTED',diagnostic);
