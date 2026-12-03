@@ -11,6 +11,7 @@ on:
       - fancy-v1-second-home-review
       - fancy-v1-editorial-draft-generator
       - fancy-v1-instagram-safety
+      - fancy-home-engine-v2-adaptation
     paths:
       - 'src/services/FancyWebPublisherV1.js'
       - 'src/services/FancyGitHubWebAdapterV1.js'
