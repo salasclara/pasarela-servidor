@@ -8,7 +8,7 @@ function createHomeRecoveryProposal({draft,review,sourceEvidence,imageSha256,sou
  if(![s.headline,s.context,s.question].every(x=>typeof x==='string'&&x.trim()))return null;
  return Object.freeze({
   status:'RECOVERY_PROPOSED_REQUIRES_EDITORIAL_REVIEW',
-  sourceDraftSlug:draft.slug||null,
+  sourceDraftSlug:draft.slug||draft.draft?.slug||null,
   originalSourceTopic:sourceEvidence.topic,
   sourceEvidence:{observedAt:sourceEvidence.observedAt||null,socialViralityConfirmed:sourceEvidence.socialViralityConfirmed===true,searchTrafficLowerBound:Number.isFinite(sourceEvidence.searchTrafficLowerBound)?sourceEvidence.searchTrafficLowerBound:null,researchSources:Array.isArray(sourceEvidence.researchSources)?sourceEvidence.researchSources:[]},
   sourceReviewPath,
