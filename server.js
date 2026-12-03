@@ -365,6 +365,34 @@ const PAGES_EXTRA = [
   }
 ];
 
+// Fancy Facebook Insights collection is read-only and opt-in.
+// It uses only Fancy's existing page id/token and the existing PASARELA_PG pool.
+if (process.env.FANCY_FACEBOOK_ANALYTICS_ENABLED === 'yes') {
+  const fancyMetricsPage = PAGES_EXTRA.find(page => page.tipo === 'fancy');
+  if (fancyMetricsPage?.id && fancyMetricsPage?.token) {
+    const { createFancyFacebookMetricsCollector } = require('./src/services/FancyFacebookMetricsCollectorV1');
+    const fancyMetricsCollector = createFancyFacebookMetricsCollector(pool, {
+      apiVersion: process.env.FANCY_GRAPH_API_VERSION || 'v27.0'
+    });
+    const collectFancyMetrics = async () => {
+      try {
+        const result = await fancyMetricsCollector.collectRecent({
+          pageId: fancyMetricsPage.id,
+          pageToken: fancyMetricsPage.token,
+          limit: 10
+        });
+        console.log('[Fancy Analytics] Facebook read-only collection:', result.status, result.collected);
+      } catch (error) {
+        console.error('[Fancy Analytics] Facebook collection unavailable:', error?.message || 'ERROR');
+      }
+    };
+    const firstCollection = setTimeout(collectFancyMetrics, 30000);
+    const recurringCollection = setInterval(collectFancyMetrics, 6 * 60 * 60 * 1000);
+    firstCollection.unref?.();
+    recurringCollection.unref?.();
+  }
+}
+
 // Función genérica: publica cover editorial en cualquier página
 
 // ============================================================
