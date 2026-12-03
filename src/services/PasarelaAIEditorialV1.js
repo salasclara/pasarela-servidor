@@ -54,7 +54,7 @@ async function checkModelAccess({apiKey=process.env.OPENAI_API_KEY,fetcher=fetch
  }catch(e){return e?.name==='TimeoutError'||e?.name==='AbortError'?'MODEL_CHECK_TIMEOUT':'MODEL_CHECK_NETWORK_ERROR';}
 }
 async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=new Date()}={}){
- if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY||!pool||!draft.viralEvidence||draft.format!=='ORIGINAL_LIFESTYLE_DISCUSSION'||(draft.artStyle!==undefined&&!isStyle(draft.artStyle)))return null;
+ if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY||!pool||(!draft.viralEvidence&&!(env.PASARELA_EDITORIAL_RESERVE_ENABLED==='yes'&&env.PASARELA_PRODUCTION_ENABLED==='yes'&&draft.editorialReserve===true))||draft.format!=='ORIGINAL_LIFESTYLE_DISCUSSION'||(draft.artStyle!==undefined&&!isStyle(draft.artStyle)))return null;
  // One private attempt and one additional live attempt after the recorded first rejection.
  // Never retry uncertain requests. Production expansion requires a subsequent explicit change.
  const production=env.PASARELA_PRODUCTION_ENABLED==='yes';
