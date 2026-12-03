@@ -45,11 +45,16 @@ function createFancyFacebookMetricsCollector(pool,{fetcher=fetch,apiVersion='v27
    const reactions=nullableCount(post.reactions?.summary?.total_count);
    const comments=nullableCount(post.comments?.summary?.total_count);
    const shares=nullableCount(post.shares?.count);
+   let productionCostMicros=null;
+   try {
+    const cost=await pool.query(\"SELECT estimated_micros FROM fancy_home_production_budget_v1 WHERE external_post_id=$1 AND status='SETTLED' AND cost_unknown=false LIMIT 1\",[String(externalPostId)]);
+    productionCostMicros=cost.rows?.length?Number(cost.rows[0].estimated_micros):null;
+   } catch (_error) { /* Cost remains pending if no settled Fancy budget link exists. */ }
    await ensureTable();
    await pool.query(`INSERT INTO fancy_analytics_facebook_metrics(external_post_id,page_id,views,unique_viewers,reactions,comments,shares,production_cost_micros,status,source_version)
-     VALUES($1,$2,$3,$4,$5,$6,$7,NULL,$8,$9)`,
-    [String(externalPostId),String(pageId),views,uniqueViewers,reactions,comments,shares,insightsStatus,apiVersion]);
-   return {status:insightsStatus,externalPostId,views,uniqueViewers,reactions,comments,shares,productionCostMicros:null};
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [String(externalPostId),String(pageId),views,uniqueViewers,reactions,comments,shares,productionCostMicros,insightsStatus,apiVersion]);
+   return {status:insightsStatus,externalPostId,views,uniqueViewers,reactions,comments,shares,productionCostMicros};
   }catch(error){
    const status=String(error?.message||'').match(/^GRAPH_HTTP_\w+/)?.[0]||'GRAPH_ERROR';
    return {status,externalPostId,views:null,uniqueViewers:null,reactions:null,comments:null,shares:null,productionCostMicros:null};
