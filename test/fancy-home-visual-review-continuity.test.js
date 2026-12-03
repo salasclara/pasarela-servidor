@@ -21,7 +21,7 @@ async function main(){
  assert.equal(generatedArticle.visual.credit,'Imagen editorial generada con IA para Fancy By Roxette');
  assert.equal(generatedArticle.visual.rightsReviewed,true);
  assert.throws(()=>approveReviewedProposal({draft,visual:{...generated,alt:''},review,discovery:{brand:'fancy_home'}}),/alt text/);
- assert.throws(()=>approveReviewedProposal({draft,visual:generated,review:{...review,imagesRightsReviewed:false},discovery:{brand:'fancy_home'}}),/rights review/);
+ assert.throws(()=>approveReviewedProposal({draft,visual:generated,review:{...review,imagesRightsReviewed:false},discovery:{brand:'fancy_home'}}),/Human review metadata/);
  console.log('Revision visual HOME conservada hasta el feed');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
