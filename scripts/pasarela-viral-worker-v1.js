@@ -2,13 +2,13 @@
 // Dedicated long-lived worker; discovery and release run sequentially.
 const {spawn}=require('node:child_process');
 const {currentSlot}=require('../src/services/PasarelaViralScheduleV1');
-let busy=false,lastDiscovery=0,lastSlot=null,stopping=false,child=null,diagnosticChecked=false;
+let busy=false,lastDiscovery=0,lastSlot=null,lastEmptyCheck=0,stopping=false,child=null,diagnosticChecked=false;
 function run(script,timeout){
  return new Promise(resolve=>{
  child=spawn(process.execPath,[require('node:path').join(__dirname,script)],{stdio:['ignore','inherit','inherit']});
  const timer=setTimeout(()=>child?.kill('SIGKILL'),timeout);
- child.once('error',()=>{clearTimeout(timer);child=null;resolve(false);});
- child.once('exit',code=>{clearTimeout(timer);child=null;resolve(code===0);});
+ child.once('error',()=>{clearTimeout(timer);child=null;resolve(null);});
+ child.once('exit',code=>{clearTimeout(timer);child=null;resolve(code);});
  });
 }
 async function tick(){
@@ -16,15 +16,16 @@ async function tick(){
  try{
  if(!diagnosticChecked){diagnosticChecked=true;await run('pasarela-isolated-image-pilot-v1.js',5*60*1000);if(!stopping)await run('pasarela-stored-image-review-v1.js',3*60*1000);if(!stopping)await run('pasarela-layout-refresh-v2.js',2*60*1000);}
  if(stopping)return;
- const slot=currentSlot();
  if(Date.now()-lastDiscovery>=30*60*1000){
  lastDiscovery=Date.now();
  await run('pasarela-viral-first-v1.js',8*60*1000);
  }
  const active=currentSlot();
- if(active&&active.id!==lastSlot&&!stopping){
+ if(active&&active.id!==lastSlot&&!stopping&&Date.now()-lastEmptyCheck>=60000){
  lastSlot=active.id;
- await run('pasarela-viral-scheduled-release-v1.js',3*60*1000);
+ const result=await run('pasarela-viral-scheduled-release-v1.js',3*60*1000);
+ // Only retry an explicitly empty selection; unknown outcomes and reserved slots are never retried.
+ if(result===75){lastSlot=null;lastEmptyCheck=Date.now();}
  }
  }finally{busy=false;}
 }

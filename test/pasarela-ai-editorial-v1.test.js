@@ -47,3 +47,14 @@ test('live budget is one total reservation, never replenished by the calendar',a
  assert.equal(await renderAIEditorial(draft,{pool,env,fetcher,now:new Date('2026-12-03T23:00:00Z')}),null);
  assert.equal(calls,1);
 });
+
+test('visual rejection is explainable without weakening the approval gate',()=>{
+ const {reviewDiagnostic}=require('../src/services/PasarelaAIEditorialV1');
+ const result=raw=>({stop_reason:'tool_use',content:[{type:'tool_use',name:'review_image',input:raw}]});
+ assert.equal(reviewDiagnostic(result(approved)).reason,'APPROVED');
+ const d=reviewDiagnostic(result({...approved,match:18,matchesTheme:false}));
+ assert.match(d.reason,/THEME_MISMATCH/);assert.match(d.reason,/MATCH_BELOW_22/);
+ assert.equal(evaluate({...approved,match:18,matchesTheme:false}),null);
+ assert.equal(reviewDiagnostic({stop_reason:'max_tokens'}).reason,'REVIEW_TRUNCATED');
+ assert.equal(reviewDiagnostic({content:[]}).reason,'REVIEW_MISSING_STRUCTURED_OUTPUT');
+});

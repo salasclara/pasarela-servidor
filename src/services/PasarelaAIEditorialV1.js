@@ -21,6 +21,18 @@ function evaluate(raw){
  if(score<85||raw.match<22||raw.editorial<22||raw.realism<8)return null;
  return {kind:'AI_EDITORIAL_V1',approved:true,score,criteria:Object.fromEntries(Object.keys(MAX).map(k=>[k,raw[k]])),model:MODEL};
 }
+function reviewDiagnostic(result){
+ const raw=result?.content?.find(x=>x.type==='tool_use'&&x.name==='review_image')?.input;
+ if(result?.stop_reason==='max_tokens')return {reason:'REVIEW_TRUNCATED'};
+ if(!raw)return {reason:'REVIEW_MISSING_STRUCTURED_OUTPUT'};
+ const criteria={};for(const [k,max] of Object.entries(MAX)){if(Number.isInteger(raw[k])&&raw[k]>=0&&raw[k]<=max)criteria[k]=raw[k];}
+ const flags=Object.fromEntries(['matchesTheme','editorialQuality','noCriticalDefects'].map(k=>[k,typeof raw[k]==='boolean'?raw[k]:null]));
+ const score=Object.keys(criteria).length===Object.keys(MAX).length?Object.values(criteria).reduce((a,b)=>a+b,0):null;
+ const reasons=[];if(score===null)reasons.push('INVALID_SCORES');if(Object.values(flags).some(v=>v===null))reasons.push('INVALID_FLAGS');
+ if(flags.matchesTheme===false)reasons.push('THEME_MISMATCH');if(flags.editorialQuality===false)reasons.push('EDITORIAL_QUALITY');if(flags.noCriticalDefects===false)reasons.push('CRITICAL_DEFECT');
+ if(score!==null&&score<85)reasons.push('TOTAL_BELOW_85');if(criteria.match<22)reasons.push('MATCH_BELOW_22');if(criteria.editorial<22)reasons.push('EDITORIAL_BELOW_22');if(criteria.realism<8)reasons.push('REALISM_BELOW_8');
+ return {reason:reasons.length?reasons.join(', '):'APPROVED',score,criteria,flags};
+}
 // Metadata only: no image generation and no reset of any reserved attempt.
 async function checkModelAccess({apiKey=process.env.OPENAI_API_KEY,fetcher=fetch}={}){
  if(!apiKey)return 'MODEL_KEY_MISSING';
@@ -40,8 +52,11 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING day",[day]);
  if(!lock.rowCount)return null;
  const set=async status=>{await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET status=$2 WHERE day=$1',[day,status]);console.log(JSON.stringify({status}));};
- let stage='IMAGE_REQUEST';
+ let stage='DRAFT_STORAGE';
  try{
+ await pool.query('ALTER TABLE pasarela_ai_editorial_attempts_v1 ADD COLUMN IF NOT EXISTS draft_summary jsonb, ADD COLUMN IF NOT EXISTS review_diagnostic jsonb');
+ await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET draft_summary=$2::jsonb WHERE day=$1',[day,JSON.stringify({headline:draft.headline,subject:draft.imageQuery})]);
+ stage='IMAGE_REQUEST';
  const res=await fetcher('https://api.openai.com/v1/images/generations',{method:'POST',redirect:'error',signal:AbortSignal.timeout(240000),headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:MODEL,n:1,size:'1024x1536',quality:'high',output_format:'jpeg',output_compression:95,background:'opaque',prompt:artBrief(draft)})});
  if(!res.ok){let code='';try{const e=await res.json();if(typeof e.error?.code==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(e.error.code))code='_'+e.error.code;}catch{}await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status+code);return null;}
  stage='IMAGE_RESPONSE';
@@ -62,6 +77,9 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  if(!review.ok){await set('AI_EDITORIAL_REVIEW_HTTP_'+review.status);return null;}
  stage='VISION_RESPONSE';
  const result=await review.json();const evidence=result.stop_reason==='max_tokens'?null:evaluate(result.content?.find(x=>x.type==='tool_use'&&x.name==='review_image')?.input);
+ const diagnostic=reviewDiagnostic(result);
+ await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET review_diagnostic=$2::jsonb WHERE day=$1',[day,JSON.stringify(diagnostic)]);
+ console.log(JSON.stringify({status:'AI_EDITORIAL_REVIEW_DIAGNOSTIC',...diagnostic}));
  if(!evidence){await set('AI_EDITORIAL_REJECTED');return null;}
  evidence.imageSha256=createHash('sha256').update(bytes).digest('hex');
  stage='COMPOSITION';
@@ -73,4 +91,4 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
 async function requestVisionReview({draft,apiKey,fetcher=fetch,imageBytes,mediaType}){
  return fetcher('https://api.anthropic.com/v1/messages',{method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:600,system:'You are a strict luxury fashion magazine art director. Reject generic stock aesthetics, wrong colors or garments, weak styling, malformed anatomy or text, and misleading depictions. Judge the actual image against the supplied headline. Use the tool only. Scores must be conservative; reject when uncertain.',tools:[{name:'review_image',description:'Strict visual evaluation',input_schema:{type:'object',properties:{...Object.fromEntries(Object.entries(MAX).map(([k,maximum])=>[k,{type:'integer',minimum:0,maximum}])),matchesTheme:{type:'boolean'},editorialQuality:{type:'boolean'},noCriticalDefects:{type:'boolean'}},required:[...Object.keys(MAX),'matchesTheme','editorialQuality','noCriticalDefects'],additionalProperties:false}}],tool_choice:{type:'tool',name:'review_image',disable_parallel_tool_use:true},messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:mediaType,data:imageBytes.toString('base64')}},{type:'text',text:JSON.stringify({headline:draft.headline,subject:draft.imageQuery})}]}]})});
 }
-module.exports={artBrief,evaluate,renderAIEditorial,MODEL,checkModelAccess,requestVisionReview,imageAttemptKey,imageAttemptAvailable};
+module.exports={artBrief,evaluate,renderAIEditorial,MODEL,checkModelAccess,requestVisionReview,imageAttemptKey,imageAttemptAvailable,reviewDiagnostic};

@@ -15,6 +15,8 @@ async function main(){
  try{
  const result=await runSlot({pool,enabled,legacyDisabled,pageId:process.env.FACEBOOK_PAGE_ID,token:process.env.FACEBOOK_PAGE_TOKEN,publish:publishOne});
  console.log(JSON.stringify({mode:'SCHEDULED_RELEASE',...result}));
+ // Explicit retry signal only when no item was selected and no publish attempt was made.
+ if(result.status==='NO_QUALIFIED_VIRAL_PHOTO')process.exitCode=75;
  }finally{await pool.end();}
 }
 main().catch(()=>{console.log(JSON.stringify({status:'WORKER_FAILED',published:null,retryAutomatically:false}));process.exitCode=1;});
