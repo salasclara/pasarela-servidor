@@ -1,7 +1,8 @@
 'use strict';
 // One generation attempt per Dallas publishing window; persistent reservation prevents restart loops.
 const {createHash}=require('node:crypto');
-const {usageOf}=require('./PasarelaEditorialQualityV2');
+const {usageOf,freshEvidence}=require('./PasarelaEditorialQualityV2');
+const budget=require('./PasarelaProductionBudgetV1');
 const {STYLE_IDS,isStyle,STYLE_GUIDE}=require('./PasarelaArtDirectionV1');
 const normalize=s=>String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function windowId(now=new Date()){
@@ -50,8 +51,12 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_dynamic_attempts_v2 (id text PRIMARY KEY, created_at timestamptz DEFAULT now())");
  const recent=await pool.query("SELECT theme,caption,created_at FROM pasarela_viral_outbox_v1 WHERE status IN ('PREVIEW','RESERVED','FEED_SENT','PUBLISHED','RECONCILE_REQUIRED') AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 100");
  const used=new Set(recent.rows.filter(r=>now.getTime()-new Date(r.created_at).getTime()<86400000).map(r=>normalize(r.theme)));
- const options=seeds.filter(s=>!used.has(normalize(s.theme))).slice(0,5);if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
- const window=editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?':pilot-2':'');
+ const production=process.env.PASARELA_PRODUCTION_ENABLED==='yes';
+ const cfg=production?budget.config(process.env,now):null;
+ if(production&&!cfg)return {status:'OUTSIDE_PREPARATION_OR_BUDGET_NOT_CONFIGURED',drafts:[]};
+ const options=seeds.filter(s=>!used.has(normalize(s.theme))&&(!production||freshEvidence(s.viralEvidence,now))).slice(0,5);if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
+ const window=production?cfg.id:editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?':pilot-2':'');
+ if(production&&!await budget.reservePackage(pool,cfg))return {status:'PRODUCTION_BUDGET_OR_SLOT_LIMIT',drafts:[]};
  let lock=await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window]);
  // One migration recovery only for the observed invalid response on Dec 1 at 15:23 Dallas.
  if(!lock.rowCount&&window==='2026-12-01:18')lock=await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window+':format-recovery']);
@@ -67,6 +72,7 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  seed=options[parsed.candidateIndex];if(!isStyle(parsed.artStyle))throw Error('EDITORIAL_INVALID_ART_STYLE');draft=validate(parsed,seed);
  }catch(e){const code=String(e?.message||'');return {status:/^EDITORIAL_[A-Z_]+$/.test(code)?code:'EDITORIAL_INVALID_RESPONSE',drafts:[]};}
  if(recent.rows.some(r=>normalize(r.caption)===normalize(draft.caption)||similarCaption(r.caption,draft.caption)))return {status:'DUPLICATE_CAPTION',drafts:[]};
+ if(production)draft.productionReservation=cfg.id;
  if(seed.viralEvidence){draft.viralEvidence=seed.viralEvidence;draft.caption+='\n\nTema de actualidad detectado en: '+seed.viralEvidence.source;} return {status:'DYNAMIC_READY',drafts:[draft]};
 }
 module.exports={generate,selectSeeds,validate,windowId,similarCaption,extractEditorial,editorialReservationId};

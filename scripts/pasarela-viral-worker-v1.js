@@ -16,10 +16,6 @@ async function tick(){
  try{
  if(!diagnosticChecked){diagnosticChecked=true;await run('pasarela-isolated-image-pilot-v1.js',5*60*1000);if(!stopping)await run('pasarela-stored-image-review-v1.js',3*60*1000);if(!stopping)await run('pasarela-layout-refresh-v2.js',2*60*1000);if(!stopping)await run('pasarela-quality-calibration-v2.js',2*60*1000);}
  if(stopping)return;
- if(Date.now()-lastDiscovery>=30*60*1000){
- lastDiscovery=Date.now();
- await run('pasarela-viral-first-v1.js',8*60*1000);
- }
  const active=currentSlot();
  if(active&&active.id!==lastSlot&&!stopping&&Date.now()-lastEmptyCheck>=60000){
  lastSlot=active.id;
@@ -27,6 +23,8 @@ async function tick(){
  // Only retry an explicitly empty selection; unknown outcomes and reserved slots are never retried.
  if(result===75){lastSlot=null;lastEmptyCheck=Date.now();}
  }
+ // Keep the publishing window free of potentially slow discovery/API calls.
+ if(!currentSlot()&&!stopping&&Date.now()-lastDiscovery>=30*60*1000){lastDiscovery=Date.now();await run('pasarela-viral-first-v1.js',8*60*1000);}
  }finally{busy=false;}
 }
 let stopPreview=null;

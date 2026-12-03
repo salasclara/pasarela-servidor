@@ -8,7 +8,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 function captionHtml(caption){
  return String(caption??'').split(/(https:\/\/(?:www\.pexels\.com\/photo\/[^\s<>"']+|www\.youtube\.com\/watch\?v=[\w-]{11}))/g).map((part,i)=>i%2?'<a href="'+escape(part)+'" target="_blank" rel="noopener noreferrer">'+escape(part)+'</a>':escape(part)).join('');
 }
-const VERSION='editorial-ai-only-2026-12-02-q';
+const VERSION='editorial-ai-only-2026-12-02-r';
 const digest=s=>createHash('sha256').update(s).digest();
 function authorized(header,password){
  if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
@@ -72,6 +72,8 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  try{const u=(await getPool().query("SELECT count(*) FILTER (WHERE day LIKE 'LIVE-PILOT-%')::int AS attempts,count(*) FILTER (WHERE day LIKE 'LIVE-PILOT-%' AND raw_image IS NOT NULL)::int AS stored,count(*) FILTER (WHERE day LIKE 'LIVE-PILOT-%' AND status='AI_EDITORIAL_REJECTED')::int AS rejected FROM pasarela_ai_editorial_attempts_v1 WHERE date_trunc('month',created_at AT TIME ZONE 'America/Chicago')=date_trunc('month',now() AT TIME ZONE 'America/Chicago')")).rows[0];if(u)diagnostic+='\nConsumo mensual registrado · intentos en vivo: '+u.attempts+' · originales guardados: '+u.stored+' · rechazados: '+u.rejected;}catch{}
  try{const live=(await getPool().query("SELECT day,status FROM pasarela_ai_editorial_attempts_v1 WHERE day IN ('LIVE-PILOT-1','LIVE-PILOT-2') ORDER BY day")).rows;for(const a of live)diagnostic+='\n'+a.day+': '+a.status;}catch{}
  try{const d=(await getPool().query("SELECT draft_summary,review_diagnostic FROM pasarela_ai_editorial_attempts_v1 WHERE day='LIVE-PILOT-2'")).rows[0];if(d?.draft_summary)diagnostic+='\nTema evaluado: '+d.draft_summary.headline+' · Estilo: '+(d.draft_summary.artStyle||'no registrado');if(d?.review_diagnostic)diagnostic+='\nDetalle de evaluación en vivo: '+JSON.stringify(d.review_diagnostic);}catch{}
+ diagnostic+='\nProducción programada con reserva previa: '+(process.env.PASARELA_PRODUCTION_ENABLED==='yes'?'solicitada (sujeta a configuración y presupuesto)':'desactivada hasta configurar el presupuesto')+' · 90 minutos antes de cada horario.';
+ try{const b=(await getPool().query("SELECT count(*)::int AS packages,coalesce(sum(reserved_cents),0)::int AS cents FROM pasarela_production_budget_v1 WHERE month=to_char(now() AT TIME ZONE 'America/Chicago','YYYY-MM')")).rows[0];if(b)diagnostic+='\nPaquetes reservados este mes: '+b.packages+' · USD reservados (no factura): '+(b.cents/100).toFixed(2);}catch{}
  diagnostic+='\nDirección artística: Fashion Editorial · Flat Lay Editorial · Street Style · Luxury Detail · Beauty Editorial.';
  diagnostic+='\nDiseño editorial: '+(q.rows.some(r=>r.caption?.includes('MAGAZINE_LAYOUT_V3'))?'MAGAZINE_LAYOUT_V3 listo · fotografía íntegra':'MAGAZINE_LAYOUT_V3 pendiente de vista previa');
  try{const review=(await getPool().query("SELECT status,review_evidence FROM pasarela_ai_editorial_attempts_v1 WHERE day='PILOT-3-REVIEW'")).rows[0];if(review){diagnostic+='\nEvaluación Claude: '+review.status;if(review.review_evidence?.criteria)diagnostic+='\nPuntuación: '+review.review_evidence.score+'/100 · '+Object.entries(review.review_evidence.criteria).map(([k,v])=>k+': '+v).join(' · ');}}catch{}

@@ -40,7 +40,7 @@ function recoveryDraft(draft,review,now=new Date()){
  const {validate}=require('./PasarelaDynamicEditorialV2');
  const recovered=validate({headline:suggestion.headline,context:suggestion.context,question:suggestion.question,imageQuery:draft.imageQuery,artStyle:draft.artStyle},{theme:draft.theme});
  if(recovered.headline===draft.headline||recovered.contentKey===draft.contentKey)return null;
- return {...recovered,viralEvidence:draft.viralEvidence,caption:recovered.caption+'\n\nTema de actualidad detectado en: '+draft.viralEvidence.source};
+ return {...recovered,productionReservation:draft.productionReservation,viralEvidence:draft.viralEvidence,caption:recovered.caption+'\n\nTema de actualidad detectado en: '+draft.viralEvidence.source};
  }catch{return null;}
 }
 function approvedEvidence(review,bytes,style,model){

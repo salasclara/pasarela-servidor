@@ -4,6 +4,7 @@ const {assess,usageOf,requestDigitalReview,recoveryDraft,approvedEvidence}=requi
 const {artDirection,isStyle}=require('./PasarelaArtDirectionV1');
 const {decodeEditorialJPEG}=require('./PasarelaJPEGDecodeV1');
 const {composeEditorialLayout:compose}=require('./PasarelaEditorialLayoutV2');
+const budget=require('./PasarelaProductionBudgetV1');
 const LIVE_PILOT_KEY='LIVE-PILOT-2';
 // One additional attempt explicitly authorized after the first visual rejection.
 async function priorLiveRejected(pool){
@@ -13,6 +14,7 @@ async function priorLiveRejected(pool){
 function imageAttemptKey(env=process.env){return env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?LIVE_PILOT_KEY:'PILOT-1';}
 async function imageAttemptAvailable(pool,env=process.env){
  if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)return false;
+ if(env.PASARELA_PRODUCTION_ENABLED==='yes')return !!budget.config(env);
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
  return await priorLiveRejected(pool)&&!(await pool.query('SELECT day FROM pasarela_ai_editorial_attempts_v1 WHERE day=$1',[imageAttemptKey(env)])).rowCount;
 }
@@ -55,7 +57,9 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY||!pool||!draft.viralEvidence||draft.format!=='ORIGINAL_LIFESTYLE_DISCUSSION'||(draft.artStyle!==undefined&&!isStyle(draft.artStyle)))return null;
  // One private attempt and one additional live attempt after the recorded first rejection.
  // Never retry uncertain requests. Production expansion requires a subsequent explicit change.
- const day=imageAttemptKey(env);
+ const production=env.PASARELA_PRODUCTION_ENABLED==='yes';
+ const day=production?draft.productionReservation:imageAttemptKey(env);
+ if(production){if(env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'||!/^PROD:\d{4}-\d{2}-\d{2}:(9|12|15|18|21)$/.test(day||'')||budget.config(env,now)?.id!==day||!await budget.claimImage(pool,day))return null;}
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
  if(day===LIVE_PILOT_KEY&&!await priorLiveRejected(pool))return null;
  const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING day",[day]);
@@ -90,7 +94,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET review_diagnostic=$2::jsonb,review_usage=$3::jsonb WHERE day=$1',[day,JSON.stringify({...diagnostic,artStyle:artDirection(draft).id}),JSON.stringify(usageOf(result))]);
  console.log(JSON.stringify({status:'AI_EDITORIAL_REVIEW_DIAGNOSTIC',...diagnostic,artStyle:artDirection(draft).id}));
  // A single optional review of a materially narrower angle; no regeneration and no second attempt for bad pixels.
- const candidate=env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'?recoveryDraft(draft,diagnostic,now):null;
+ const candidate=env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'?recoveryDraft(draft,diagnostic,new Date()):null;
  if(candidate){stage='RECOVERY_REVIEW';const recovered=await requestDigitalReview({draft:candidate,originalDraft:draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:false});
  if(!recovered.ok){await set('AI_EDITORIAL_RECOVERY_HTTP_'+recovered.status);return null;}
  const recoveredResult=await recovered.json();diagnostic=assess(recoveredResult);finalDraft=candidate;
