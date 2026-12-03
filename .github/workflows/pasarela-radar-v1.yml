@@ -1,7 +1,7 @@
 name: Pasarela radar isolated tests
 on:
   push:
-    branches: [pasarela-viral-radar-v1]
+    branches: [pasarela-viral-radar-v1, pasarela-editorial-inclusive-v1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
       - name: Check server syntax without startup
         run: node --check server.js
       - name: Live RSS preview (read only)
+        if: github.ref_name == 'pasarela-viral-radar-v1'
         run: node scripts/pasarela-live-rss-preview-v1.js
       - name: Export review package
         run: node scripts/pasarela-export-preview-v1.js pasarela-preview

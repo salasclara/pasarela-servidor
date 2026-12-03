@@ -2,7 +2,8 @@
 // Dedicated long-lived worker; discovery and release run sequentially.
 const {spawn}=require('node:child_process');
 const {currentSlot}=require('../src/services/PasarelaViralScheduleV1');
-let busy=false,lastDiscovery=0,lastAnalytics=0,lastSlot=null,lastEmptyCheck=0,stopping=false,child=null,diagnosticChecked=false;
+const {preparationSlot}=require('../src/services/PasarelaProductionBudgetV1');
+let busy=false,lastDiscovery=0,lastPreparationSlot=null,lastAnalytics=0,lastSlot=null,lastEmptyCheck=0,stopping=false,child=null,diagnosticChecked=false;
 function run(script,timeout){
  return new Promise(resolve=>{
  child=spawn(process.execPath,[require('node:path').join(__dirname,script)],{stdio:['ignore','inherit','inherit']});
@@ -24,7 +25,8 @@ async function tick(){
  if(result===75){lastSlot=null;lastEmptyCheck=Date.now();}
  }
  // Keep the publishing window free of potentially slow discovery/API calls.
- if(!currentSlot()&&!stopping&&Date.now()-lastDiscovery>=30*60*1000){lastDiscovery=Date.now();await run('pasarela-viral-first-v1.js',8*60*1000);}
+ const prep=preparationSlot();
+ if(!currentSlot()&&!stopping&&(Date.now()-lastDiscovery>=30*60*1000||(prep&&prep.id!==lastPreparationSlot))){lastDiscovery=Date.now();if(prep)lastPreparationSlot=prep.id;console.log(JSON.stringify({status:'DISCOVERY_STARTED',preparationSlot:prep?.id??null}));await run('pasarela-viral-first-v1.js',8*60*1000);}
  // Analytics runs only well outside publishing windows; each scan is bounded and read-only.
  const minute=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Chicago',minute:'2-digit'}).format(new Date()));
  if(!currentSlot()&&!stopping&&minute>=15&&minute<45&&process.env.PASARELA_FACEBOOK_ANALYTICS_ENABLED==='yes'&&Date.now()-lastAnalytics>=60*60*1000){lastAnalytics=Date.now();await run('pasarela-facebook-analytics-v1.js',3*60*1000);}

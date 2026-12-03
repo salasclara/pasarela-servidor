@@ -62,7 +62,9 @@ test('visual rejection is explainable without weakening the approval gate',()=>{
 test('each art direction uses matching generation and review instructions without relaxing thresholds',async()=>{
  const {STYLE_IDS}=require('../src/services/PasarelaArtDirectionV1');
  const {requestVisionReview}=require('../src/services/PasarelaAIEditorialV1');
- assert.equal(STYLE_IDS.length,5);
+ assert.equal(STYLE_IDS.length,7);
+ assert.ok(STYLE_IDS.includes('FAMILY_LIFESTYLE'));
+ assert.ok(STYLE_IDS.includes('EVERYDAY_GENERATIONS'));
  for(const artStyle of STYLE_IDS){
   const draft={headline:'Moda',caption:'Combinación',imageQuery:'navy outfit',artStyle};
   assert.ok(artBrief(draft).includes(artStyle));

@@ -28,7 +28,14 @@ async function main(){
  console.log(JSON.stringify({status:'MEASURED_RADAR',result:measured.status,measuredCount:measured.measuredCount??null,qualifiedCount:measured.seeds.length}));
  if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'&&process.env.PASARELA_AI_EDITORIAL_ENABLED==='yes'){
  if(await require('../src/services/PasarelaAIEditorialV1').imageAttemptAvailable(pool)){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
+ else {
+ const env=process.env;
+ const budget=require('../src/services/PasarelaProductionBudgetV1');
+ if(env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes')dynamicStatus='AI_EDITORIAL_PUBLISH_DISABLED';
+ else if(!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)dynamicStatus='EDITORIAL_API_KEY_MISSING';
+ else if(env.PASARELA_PRODUCTION_ENABLED==='yes')dynamicStatus=!budget.preparationSlot(new Date())?'OUTSIDE_PREPARATION_WINDOW':'PRODUCTION_BUDGET_CONFIG_INVALID';
  else dynamicStatus='LIVE_IMAGE_PILOT_NOT_ENABLED_OR_SPENT';
+ }
  }
  }catch{dynamicStatus='DYNAMIC_GENERATION_FAILED';}finally{await pool.end();}
  }

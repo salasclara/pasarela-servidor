@@ -5,7 +5,8 @@ const {createHash}=require('node:crypto');
 async function prepareTrendPreview(editorial,{render=renderStoryPng,photoRenderer,skipKey=async()=>false,requireMeasuredPhoto=false,requireAIEditorial=false}={}){
  const items=[];
  for(let draft of editorial.drafts||[]){
- if(requireMeasuredPhoto&&!draft.viralEvidence)continue;
+ const reserve=process.env.PASARELA_EDITORIAL_RESERVE_ENABLED==='yes'&&draft.editorialReserve===true&&!draft.viralEvidence;
+ if(requireMeasuredPhoto&&!draft.viralEvidence&&!reserve)continue;
  if(draft.status!=='TEXT_PREVIEW'||draft.published!==false||!draft.storyText)continue;
  let key=draft.contentKey||createHash('sha256').update('pasarela:'+draft.editorialTopic).digest('hex');
  if(await skipKey(key))continue;
@@ -22,7 +23,7 @@ async function prepareTrendPreview(editorial,{render=renderStoryPng,photoRendere
  const {renderPhotoVariants}=require('./PasarelaPhotoVariantsV1');
  const variants=photo||await renderPhotoVariants(buffer,{approved:true,kind:'owned',evidence:'Locally rendered original Pasarela typography graphic'});
  const feed=variants.feed;
- items.push({key,visualEvidence:photo?.visualEvidence||null,viralEvidence:draft.viralEvidence||null,theme:draft.theme,caption:photo?draft.caption+'\n\n'+photo.credit+(photo.source?' — '+photo.source:''):draft.caption,storyText:draft.storyText,feed:{buffer:feed,mimeType:'image/png',width:1080,height:1350,rights:photo?(photo.rights||'PEXELS_ILLUSTRATIVE_LICENSE'):'ORIGINAL_BRANDED_GRAPHIC'},story:{buffer,mimeType:'image/png',width:1080,height:1920,rights:photo?(photo.rights||'PEXELS_ILLUSTRATIVE_LICENSE'):'ORIGINAL_BRANDED_GRAPHIC'},status:'PREVIEW_READY',published:false});
+ items.push({key,visualEvidence:reserve&&photo?.visualEvidence?.approved===true?{...photo.visualEvidence,editorialReserve:true}:photo?.visualEvidence||null,viralEvidence:draft.viralEvidence||null,theme:draft.theme,caption:photo?draft.caption+'\n\n'+photo.credit+(photo.source?' — '+photo.source:''):draft.caption,storyText:draft.storyText,feed:{buffer:feed,mimeType:'image/png',width:1080,height:1350,rights:photo?(photo.rights||'PEXELS_ILLUSTRATIVE_LICENSE'):'ORIGINAL_BRANDED_GRAPHIC'},story:{buffer,mimeType:'image/png',width:1080,height:1920,rights:photo?(photo.rights||'PEXELS_ILLUSTRATIVE_LICENSE'):'ORIGINAL_BRANDED_GRAPHIC'},status:'PREVIEW_READY',published:false});
  }
  return {mode:'DRY_RUN',published:false,items};
 }
