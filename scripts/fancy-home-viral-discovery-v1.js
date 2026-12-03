@@ -144,6 +144,7 @@ async function runFancyHomeDiscovery({
     if (pool) {
       if (typeof budgetId === 'string') await productionBudget.settlePackage(pool, budgetId).catch(() => {});
       await pool.end();
+    }
   }
 }
 if (require.main === module) {
