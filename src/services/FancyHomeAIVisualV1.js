@@ -46,8 +46,9 @@ async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch,b
   const result=await review.json();
   if(!await productionBudget.finishPaid(pool,budgetId,'claude-sonnet-4-6',result.usage))throw Error('REVIEW_USAGE_UNKNOWN_OR_OVER_RESERVE');
   const raw=result.content?.find(x=>x.type==='tool_use'&&x.name==='review_home_image')?.input;
-  const evidence=evaluateHomeVisual(raw);
-  const diagnostic={score:evidence?.score??null,criteria:evidence?.criteria??null,artStyle:direction.id,approved:!!evidence,reviewVersion:'FANCY_HOME_DIGITAL_MAGAZINE_V2',reason:evidence?.reason??'VISUAL_OR_MATCH_REVIEW_FAILED',suggestion:evidence?.suggestion??null};
+  const assessment=evaluateHomeVisual(raw);
+  const evidence=assessment?.approved?assessment:null;
+  const diagnostic={score:assessment?.score??null,visualScore:assessment?.visualScore??null,matchScore:assessment?.matchScore??null,criteria:assessment?.criteria??null,flags:assessment?.flags??null,artStyle:direction.id,approved:!!evidence,reviewVersion:'FANCY_HOME_DIGITAL_MAGAZINE_V2',reason:assessment?.reason??'INVALID_REVIEW',suggestion:assessment?.suggestion??null,explanation:assessment?.explanation??''};
   await set(evidence?'AI_EDITORIAL_APPROVED':'AI_EDITORIAL_REJECTED',diagnostic);
   if(!evidence)return {status:'AI_EDITORIAL_REJECTED',visualEvidence:diagnostic};
   stage='COMPOSITION';
@@ -72,7 +73,7 @@ async function reviewImage({draft,style,bytes,apiKey,fetcher}){
  properties.suggestion={type:'object',properties:{usable:{type:'boolean'},headline:{type:'string'},context:{type:'string'},question:{type:'string'}},required:['usable','headline','context','question'],additionalProperties:false};
  properties.explanation={type:'string'};
  return fetcher('https://api.anthropic.com/v1/messages',{method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),headers:{'x-api-key':apiKey,'anthropic-version':'2023-06-01','Content-Type':'application/json'},body:JSON.stringify({
-  model:'claude-sonnet-4-6',max_tokens:600,system:'You are the strict digital magazine photo editor for Fancy By Roxette HOME. Score match 0-30, appeal 0-25, composition 0-15, lighting 0-10, realism 0-10, technical quality 0-10. Assess visual quality separately from match. Require style fit, faithful materials, correct topic, no misleading claim and no critical defect. Reject implausible geometry, changed textures/colors, text/logos, fake retail products and synthetic before-after scenes. If the image is strong but only the headline fit is weak, optionally suggest a precise Spanish angle faithful to the same topic and visible image; never change the topic, invent results, or request another image. Use the tool only.',
+  model:'claude-sonnet-4-6',max_tokens:1200,system:'You are the strict digital magazine photo editor for Fancy By Roxette HOME. Score match 0-30, appeal 0-25, composition 0-15, lighting 0-10, realism 0-10, technical quality 0-10. Assess visual quality separately from match. Require style fit, faithful materials, correct topic, no misleading claim and no critical defect. Reject implausible geometry, changed textures/colors, text/logos, fake retail products and synthetic before-after scenes. If the image is strong but only the headline fit is weak, optionally suggest a precise Spanish angle faithful to the same topic and visible image; never change the topic, invent results, or request another image. Use the tool only.',
   tools:[{name:'review_home_image',description:'Strict Fancy HOME visual review. Scores must follow maxima.',input_schema:{type:'object',properties,required:[...Object.keys(MAX),'matchesTheme','styleFit','noCriticalDefects','notMisleading','materialFidelity','suggestion','explanation'],additionalProperties:false}}],
   tool_choice:{type:'tool',name:'review_home_image',disable_parallel_tool_use:true},
   messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/png',data:bytes.toString('base64')}},{type:'text',text:JSON.stringify({headline:draft.title,visualBrief:draft.visualBrief,artStyle:style.id})}]}]
