@@ -16,7 +16,7 @@ test('reserve package before spending; budget and daily limits cannot be bypasse
  const c=config(env,now);
  for(const [q,expected] of [[{total:1880,daily:4,same:0},true],[{total:1881,daily:0,same:0},false],[{total:0,daily:5,same:0},false],[{total:0,daily:0,same:1},false],[{total:0,daily:0,same:0,packages:155},false],[{total:0,daily:0,same:0,exceptions:1},false]]){
  let writes=0,released=false;
- const client={query:async(sql)=>{if(sql.startsWith('SELECT coalesce'))return {rows:[q]};if(sql.startsWith('INSERT')){writes++;return {rowCount:1};}return {};},release:()=>{released=true;}};
+ const client={query:async(sql)=>{if(sql.startsWith('SELECT ceil(coalesce'))return {rows:[q]};if(sql.startsWith('INSERT')){writes++;return {rowCount:1};}return {};},release:()=>{released=true;}};
  const pool={query:async()=>({}),connect:async()=>client};
  assert.equal(await reservePackage(pool,c),expected);assert.equal(writes,expected?1:0);assert.ok(released);
  }

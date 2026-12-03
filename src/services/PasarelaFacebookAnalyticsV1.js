@@ -19,7 +19,7 @@ async function collect({pool,env=process.env,fetcher=fetch,now=new Date()}={}){
  const who=await get('me?fields=id');
  if(String(who.data?.id)!==PAGE)return {status:who.error||'ANALYTICS_PAGE_MISMATCH'};
  const bucket=Math.floor(now.getTime()/21600000);
- const items=(await pool.query("SELECT o.key,o.external_id FROM pasarela_viral_outbox_v1 o WHERE o.status='PUBLISHED' AND o.external_id IS NOT NULL AND o.created_at>=now()-interval '30 days' AND NOT EXISTS(SELECT 1 FROM pasarela_facebook_analytics_v1 a WHERE a.item_key=o.key AND a.bucket=$1) ORDER BY o.created_at DESC LIMIT 8",[bucket])).rows;
+ const items=(await pool.query("SELECT o.key,o.external_id FROM pasarela_viral_outbox_v1 o WHERE o.status='PUBLISHED' AND o.external_id IS NOT NULL AND o.created_at>=now()-interval '30 days' AND NOT EXISTS(SELECT 1 FROM pasarela_facebook_analytics_v1 a WHERE a.item_key=o.key AND a.bucket=$1) ORDER BY (SELECT max(a.observed_at) FROM pasarela_facebook_analytics_v1 a WHERE a.item_key=o.key) ASC NULLS FIRST,o.created_at DESC LIMIT 4",[bucket])).rows;
  let complete=0,partial=0;
  for(const item of items){
  if(!/^[0-9]+(?:_[0-9]+)?$/.test(item.external_id))continue;
