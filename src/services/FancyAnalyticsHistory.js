@@ -24,10 +24,18 @@ function createFancyAnalyticsHistoryReader(pool) {
       SELECT id, observed_at, family, tipo_editorial, category, intention,
              visual_strategy, headline, microtext, channel, scheduled_slot,
              publication_status, external_post_id, asin, product_title, price,
-             affiliate_url_present, clicks, orders, shipped_items, revenue, commission
+             affiliate_url_present, clicks, orders, shipped_items, revenue, commission,
+             fb.views, fb.unique_viewers, fb.reactions, fb.comments, fb.shares,
+             fb.production_cost_micros, fb.captured_at AS facebook_metrics_at
       FROM fancy_analytics_observations
       WHERE mode = 'OBSERVATION'
         AND observed_at >= NOW() - ($1::int * INTERVAL '1 day')
+      LEFT JOIN LATERAL (
+        SELECT views, unique_viewers, reactions, comments, shares, production_cost_micros, captured_at
+        FROM fancy_analytics_facebook_metrics fm
+        WHERE fm.external_post_id = fancy_analytics_observations.external_post_id
+        ORDER BY captured_at DESC LIMIT 1
+      ) fb ON TRUE
       ORDER BY observed_at DESC, id DESC
       LIMIT $2
     `, [days, limit]);
