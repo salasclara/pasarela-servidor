@@ -8,6 +8,7 @@ const { classifyTikTok } = require('../src/services/TikTokTrendEvidenceV1');
 const { qualifyHomeCandidate, createFancyHomeAnthropicAdapter, generateFancyHomeDraft } =
   require('../src/services/FancyHomeViralEditorialV1');
 const { renderFancyHomeVisual } = require('../src/services/FancyHomeAIVisualV1');
+const productionBudget = require('../src/services/FancyHomeProductionBudgetV1');
 
 async function fetchText(url) {
   const allowed = new Set(['news.google.com', 'trends.google.com']);
@@ -60,7 +61,7 @@ async function runFancyHomeDiscovery({
 } = {}) {
   if (env.FANCY_HOME_VIRAL_DISCOVERY_ENABLED !== 'yes')
     return { status: 'DISABLED', brand: 'fancy_home', published: false };
-  const needsDb = !!env.YOUTUBE_API_KEY || env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes' ||
+  const needsDb = !!env.YOUTUBE_API_KEY || env.FANCY_HOME_EDITORIAL_GENERATE === 'yes' || env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes' ||
     (env.TIKTOK_MCP_ENABLED === 'yes' && !!env.TIKTOK_MCP_BOOTSTRAP);
   let pool = null;
   if (needsDb) {
@@ -94,9 +95,13 @@ async function runFancyHomeDiscovery({
     };
     if (env.FANCY_HOME_EDITORIAL_GENERATE !== 'yes' || !qualified.length)
       return { ...summary, draft: null, draftSaved: false };
+    const budgetConfig = productionBudget.config(env, now);
+    if (!budgetConfig) return { ...summary, status: 'BLOCKED_FANCY_HOME_BUDGET_CONFIGURATION_REQUIRED', draft: null, draftSaved: false, paidCallsMade: false };
+    const budgetId = await productionBudget.reservePackage(pool, budgetConfig, qualified[0].theme);
+    if (!budgetId) return { ...summary, status: 'BLOCKED_FANCY_HOME_BUDGET_LIMIT_OR_DUPLICATE', draft: null, draftSaved: false, paidCallsMade: false };
     const { proposal } = await generateFancyHomeDraft({
       candidate: result.candidates.find(x => qualifyHomeCandidate(x, { now: now.getTime() })),
-      adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY }),
+      adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY, pool, budgetId }),
       now
     });
     let visualStatus = 'NOT_REQUESTED';
@@ -114,7 +119,7 @@ async function runFancyHomeDiscovery({
         return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
           visualStatus: 'BLOCKED_' + available.reason, draftSaved: false };
       }
-      const generated = await renderFancyHomeVisual({ ...proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle }, { pool, env });
+      const generated = await renderFancyHomeVisual({ ...proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle }, { pool, env, budgetId });
       visualStatus = generated.status;
       if (generated.status === 'AI_EDITORIAL_APPROVED') {
         proposal.visual = generated.visual;
@@ -135,7 +140,9 @@ async function runFancyHomeDiscovery({
     const saved = await reviewStore.save(proposal);
     return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, visualStatus, visualEvidence: proposal.visualEvidence || null, aiDisclosure: proposal.aiDisclosure || null, draftSaved: saved.saved, reviewPath: saved.path, reviewAssets: saved.assets || {}, reviewBranch: saved.branch };
   } finally {
-    if (pool) await pool.end();
+    if (pool) {
+      if (typeof budgetId === 'string') await productionBudget.settlePackage(pool, budgetId).catch(() => {});
+      await pool.end();
   }
 }
 if (require.main === module) {
