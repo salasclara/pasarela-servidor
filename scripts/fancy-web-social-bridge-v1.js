@@ -5,6 +5,7 @@ const {Pool}=require('pg');
 const {createFancyDistributionStore}=require('../src/services/FancyDistributionStoreV1');
 const {createFacebookLinkAdapter}=require('../src/services/FancyFacebookDistributorV1');
 const {runBridge}=require('../src/services/FancyWebSocialBridgeV1');
+const {createFancyPublicationObserver}=require('../src/services/FancyPublicationObserver');
 async function main(env=process.env) {
   const live=env.FANCY_BRIDGE_LIVE==='yes';
   const autoSend=env.FANCY_BRIDGE_AUTO_SEND==='yes';
@@ -22,6 +23,7 @@ async function main(env=process.env) {
     const result=await runBridge({
       store:createFancyDistributionStore(pool),
       adapter:createFacebookLinkAdapter({token:env.FANCY_BY_TOKEN,dryRun:false}),
+      publicationObserver:createFancyPublicationObserver(pool),
       dryRun:false,autoSend
     });
     console.log(JSON.stringify(result,null,2));
