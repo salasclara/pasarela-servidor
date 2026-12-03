@@ -64,6 +64,7 @@ async function runFancyHomeDiscovery({
   const needsDb = !!env.YOUTUBE_API_KEY || env.FANCY_HOME_EDITORIAL_GENERATE === 'yes' || env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes' ||
     (env.TIKTOK_MCP_ENABLED === 'yes' && !!env.TIKTOK_MCP_BOOTSTRAP);
   let pool = null;
+  let budgetId = null;
   if (needsDb) {
     if (!env.TIKTOK_MCP_DATABASE_URL) throw Error('TIKTOK_MCP_DATABASE_URL required for measured/TikTok discovery and visual attempt ledger');
     const { Pool } = PoolClass ? { Pool: PoolClass } : require('pg');
@@ -97,7 +98,7 @@ async function runFancyHomeDiscovery({
       return { ...summary, draft: null, draftSaved: false };
     const budgetConfig = productionBudget.config(env, now);
     if (!budgetConfig) return { ...summary, status: 'BLOCKED_FANCY_HOME_BUDGET_CONFIGURATION_REQUIRED', draft: null, draftSaved: false, paidCallsMade: false };
-    const budgetId = await productionBudget.reservePackage(pool, budgetConfig, qualified[0].theme);
+    budgetId = await productionBudget.reservePackage(pool, budgetConfig, qualified[0].theme);
     if (!budgetId) return { ...summary, status: 'BLOCKED_FANCY_HOME_BUDGET_LIMIT_OR_DUPLICATE', draft: null, draftSaved: false, paidCallsMade: false };
     const { proposal } = await generateFancyHomeDraft({
       candidate: result.candidates.find(x => qualifyHomeCandidate(x, { now: now.getTime() })),
