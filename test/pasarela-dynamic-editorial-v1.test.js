@@ -27,3 +27,9 @@ test('live editorial reservation cannot be consumed by private tests',()=>{
  assert.equal(editorialReservationId(now,false),'2026-12-02:18');
  assert.equal(editorialReservationId(now,true),'live-ai:2026-12-02:18');
 });
+
+test('valid editorial directions survive validation and unknown directions are rejected',()=>{
+ const raw={headline:'Una combinación versátil',context:'Coordina prendas con accesorios de tonos neutros.',question:'¿Cuál prefieres?',imageQuery:'navy jacket and skirt',artStyle:'FLAT_LAY_EDITORIAL'};
+ assert.equal(validate(raw,{theme:'outfit'}).artStyle,'FLAT_LAY_EDITORIAL');
+ assert.throws(()=>validate({...raw,artStyle:'UNKNOWN'},{theme:'outfit'}),/EDITORIAL_INVALID_ART_STYLE/);
+});

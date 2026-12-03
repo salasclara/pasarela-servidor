@@ -58,3 +58,22 @@ test('visual rejection is explainable without weakening the approval gate',()=>{
  assert.equal(reviewDiagnostic({stop_reason:'max_tokens'}).reason,'REVIEW_TRUNCATED');
  assert.equal(reviewDiagnostic({content:[]}).reason,'REVIEW_MISSING_STRUCTURED_OUTPUT');
 });
+
+test('each art direction uses matching generation and review instructions without relaxing thresholds',async()=>{
+ const {STYLE_IDS}=require('../src/services/PasarelaArtDirectionV1');
+ const {requestVisionReview}=require('../src/services/PasarelaAIEditorialV1');
+ assert.equal(STYLE_IDS.length,5);
+ for(const artStyle of STYLE_IDS){
+  const draft={headline:'Moda',caption:'Combinación',imageQuery:'navy outfit',artStyle};
+  assert.ok(artBrief(draft).includes(artStyle));
+  await requestVisionReview({draft,apiKey:'test',imageBytes:Buffer.from('sample'),mediaType:'image/jpeg',fetcher:async(url,opts)=>{
+   const body=JSON.parse(opts.body);
+   assert.ok(body.system.includes(artStyle));
+   assert.equal(JSON.parse(body.messages[0].content[1].text).artStyle,artStyle);
+   if(artStyle==='FLAT_LAY_EDITORIAL')assert.match(body.system,/absence of a model is not a defect/);
+   return {ok:true};
+  }});
+ }
+ assert.equal(evaluate({...approved,editorial:21}),null);
+ assert.equal(evaluate({...approved,noCriticalDefects:false}),null);
+});

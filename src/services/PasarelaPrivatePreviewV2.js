@@ -8,7 +8,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 function captionHtml(caption){
  return String(caption??'').split(/(https:\/\/(?:www\.pexels\.com\/photo\/[^\s<>"']+|www\.youtube\.com\/watch\?v=[\w-]{11}))/g).map((part,i)=>i%2?'<a href="'+escape(part)+'" target="_blank" rel="noopener noreferrer">'+escape(part)+'</a>':escape(part)).join('');
 }
-const VERSION='editorial-ai-only-2026-12-02-l';
+const VERSION='editorial-ai-only-2026-12-02-m';
 const digest=s=>createHash('sha256').update(s).digest();
 function authorized(header,password){
  if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
@@ -51,7 +51,8 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  diagnostic+='\nAcceso al modelo (sin generar imágenes): '+modelStatus;
  diagnostic+='\nLímite de prueba en vivo: una nueva imagen en total; no se renueva al cambiar de día.';
  try{const live=(await getPool().query("SELECT status FROM pasarela_ai_editorial_attempts_v1 WHERE day='LIVE-PILOT-1'")).rows[0];if(live)diagnostic+='\nPrueba en vivo: '+live.status;}catch{}
- try{const d=(await getPool().query("SELECT draft_summary,review_diagnostic FROM pasarela_ai_editorial_attempts_v1 WHERE day='LIVE-PILOT-1'")).rows[0];if(d?.draft_summary)diagnostic+='\nTema evaluado: '+d.draft_summary.headline;if(d?.review_diagnostic)diagnostic+='\nDetalle de evaluación en vivo: '+JSON.stringify(d.review_diagnostic);}catch{}
+ try{const d=(await getPool().query("SELECT draft_summary,review_diagnostic FROM pasarela_ai_editorial_attempts_v1 WHERE day='LIVE-PILOT-1'")).rows[0];if(d?.draft_summary)diagnostic+='\nTema evaluado: '+d.draft_summary.headline+' · Estilo: '+(d.draft_summary.artStyle||'no registrado');if(d?.review_diagnostic)diagnostic+='\nDetalle de evaluación en vivo: '+JSON.stringify(d.review_diagnostic);}catch{}
+ diagnostic+='\nDirección artística: Fashion Editorial · Flat Lay Editorial · Street Style · Luxury Detail · Beauty Editorial.';
  diagnostic+='\nDiseño editorial: '+(q.rows.some(r=>r.caption?.includes('MAGAZINE_LAYOUT_V3'))?'MAGAZINE_LAYOUT_V3 listo · fotografía íntegra':'MAGAZINE_LAYOUT_V3 pendiente de vista previa');
  try{const review=(await getPool().query("SELECT status,review_evidence FROM pasarela_ai_editorial_attempts_v1 WHERE day='PILOT-3-REVIEW'")).rows[0];if(review){diagnostic+='\nEvaluación Claude: '+review.status;if(review.review_evidence?.criteria)diagnostic+='\nPuntuación: '+review.review_evidence.score+'/100 · '+Object.entries(review.review_evidence.criteria).map(([k,v])=>k+': '+v).join(' · ');}}catch{}
  let radar=process.env.YOUTUBE_API_KEY?'Clave configurada; sin medición registrada':'Falta YOUTUBE_API_KEY';
