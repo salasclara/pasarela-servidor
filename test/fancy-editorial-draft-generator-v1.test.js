@@ -52,7 +52,7 @@ async function run(){
  const saved=await store.save(proposal);assert.equal(saved.saved,true);
  assert.equal(requests.length,3);
  assert.equal(requests[2].payload.branch,REVIEW_BRANCH);
- assert(!requests[2].url.includes('/fancy-by-roxette-web/'));
+ assert(requests[2].url.includes('/fancy-by-roxette-web/')); // Review drafts belong in the private Fancy website repository.
  const fakeFetch=async(url,options={})=>{
    if(url.endsWith('/editorial-feed.json'))return {ok:true,json:async()=>({schema_version:1,articles:[]})};
    if(options.method==='HEAD')return {status:404};

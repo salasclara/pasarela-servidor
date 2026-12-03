@@ -44,6 +44,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install repository dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify syntax
         run: |
           node --check src/services/FancyWebPublisherV1.js
@@ -57,6 +59,12 @@ jobs:
           node --check src/services/FancyEditorialDraftGeneratorV1.js
           node --check src/services/FancyDraftReviewStoreV1.js
           node --check src/services/FancyInstagramTestEndpoint.js
+          node --check src/services/FancyHomeArtDirectionV1.js
+          node --check src/services/FancyHomeAIVisualV1.js
+          node --check src/services/FancyHomeEditorialLayoutV1.js
+          node --check src/services/FancyHomeJPEGDecodeV1.js
+          node --check src/services/Latina768EditorialEnhancementV1.js
+          node --check scripts/fancy-home-viral-discovery-v1.js
           node --check server.js
           node --check scripts/fancy-web-pilot-v1.js
           node --check scripts/fancy-facebook-kitchen-preview-v1.js
@@ -79,6 +87,7 @@ jobs:
           node test/fancy-second-home-review-v1.test.js
           node test/fancy-editorial-draft-generator-v1.test.js
           node test/fancy-instagram-endpoint-safety-v1.test.js
+          node test/fancy-home-ai-visual-v1.test.js
       - name: Verify manual publishing runner remains dry-run
         env:
           FANCY_APPROVED_BY: ci-validation
