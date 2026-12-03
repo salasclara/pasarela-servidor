@@ -43,7 +43,7 @@ async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch}=
   if(!evidence)return {status:'AI_EDITORIAL_REJECTED',visualEvidence:diagnostic};
   stage='COMPOSITION';
   const feed=composeFancyHomeLayout({image},draft.title,1080,1350),story=composeFancyHomeLayout({image},draft.title,1080,1920);
-  return {status:'AI_EDITORIAL_APPROVED',artStyle:direction.id,visualEvidence:{...evidence,imageSha256:sha(bytes)},visual:{
+  return {status:'AI_EDITORIAL_APPROVED',artStyle:direction.id,aiDisclosure:'Imagen ilustrativa generada con IA',visualEvidence:{...evidence,imageSha256:sha(bytes)},visual:{
    imageBase64:bytes.toString('base64'),imageSha256:sha(bytes),mimeType:'image/jpeg',
    feedBase64:feed.toString('base64'),feedSha256:sha(feed),feedMimeType:'image/png',
    storyBase64:story.toString('base64'),storySha256:sha(story),storyMimeType:'image/png'
