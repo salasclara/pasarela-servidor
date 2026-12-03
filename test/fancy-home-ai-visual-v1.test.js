@@ -18,6 +18,9 @@ async function run(){
  });
  assert.equal(gated.status,'DISABLED');
  assert.equal(called,false);
+ const budgetBlocked=await renderFancyHomeVisual({category:'HOME',slug:'budget-gated',title:'Kitchen'},{pool:{query:async()=>({rows:[],rowCount:0})},env:{FANCY_HOME_AI_VISUAL_ENABLED:'yes',FANCY_HOME_PRODUCTION_BUDGET_ENABLED:'no',OPENAI_API_KEY:'test',ANTHROPIC_API_KEY:'test'},fetcher:async()=>{called=true;throw Error('network must not run');}});
+ assert.equal(budgetBlocked.status,'BLOCKED_PRODUCTION_BUDGET_RESERVATION_REQUIRED');
+ assert.equal(called,false);
  assert.equal(MIN_SCORE,85);
  console.log('Fancy HOME visual policy and disabled-by-default checks passed');
 }
