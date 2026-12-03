@@ -100,11 +100,19 @@ async function runFancyHomeDiscovery({
       now
     });
     let visualStatus = 'NOT_REQUESTED';
+    let reviewStore = null;
     if (proposal && env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes') {
       // Never pay to generate a visual unless it can be staged for editorial review.
       if (env.FANCY_HOME_SAVE_REVIEW !== 'yes' || !env.FANCY_EDITORIAL_GITHUB_TOKEN) {
         return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
           visualStatus: 'BLOCKED_PRIVATE_REVIEW_STORAGE_REQUIRED', draftSaved: false };
+      }
+      const { createFancyDraftReviewStore } = require('../src/services/FancyDraftReviewStoreV1');
+      reviewStore = createFancyDraftReviewStore({ token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false });
+      const available = await reviewStore.canSave(proposal);
+      if (!available.ok) {
+        return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
+          visualStatus: 'BLOCKED_' + available.reason, draftSaved: false };
       }
       const generated = await renderFancyHomeVisual({ ...proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle }, { pool, env });
       visualStatus = generated.status;
@@ -123,9 +131,8 @@ async function runFancyHomeDiscovery({
         visualPolicyVersion: proposal?.visualPolicyVersion || null, visualStatus, draftSaved: false };
     if (!env.FANCY_EDITORIAL_GITHUB_TOKEN) throw Error('FANCY_EDITORIAL_GITHUB_TOKEN required to save review draft');
     const { createFancyDraftReviewStore } = require('../src/services/FancyDraftReviewStoreV1');
-    const saved = await createFancyDraftReviewStore({
-      token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false
-    }).save(proposal);
+    if (!reviewStore) reviewStore = createFancyDraftReviewStore({ token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false });
+    const saved = await reviewStore.save(proposal);
     return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, visualStatus, visualEvidence: proposal.visualEvidence || null, aiDisclosure: proposal.aiDisclosure || null, draftSaved: saved.saved, reviewPath: saved.path, reviewAssets: saved.assets || {}, reviewBranch: saved.branch };
   } finally {
     if (pool) await pool.end();
