@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {estimateMicros,config,monthChicago}=require('../src/services/FancyHomeProductionBudgetV1');
+assert.equal(estimateMicros('claude-sonnet-4-6',{input_tokens:1000,output_tokens:100}),4500);
+assert.equal(estimateMicros('openai-image-2.5-flare',{input_tokens:100,output_tokens:200}),6800);
+assert.equal(estimateMicros('claude-sonnet-4-6',{}),null);
+assert.equal(config({FANCY_HOME_PRODUCTION_BUDGET_ENABLED:'no'}),null);
+const month=monthChicago(new Date('2026-12-03T18:00:00Z'));
+assert.equal(month,'2026-12');
+assert.equal(config({FANCY_HOME_PRODUCTION_BUDGET_ENABLED:'yes',FANCY_HOME_BUDGET_MONTH:month,FANCY_HOME_MONTHLY_BUDGET_CENTS:'2000',FANCY_HOME_PACKAGE_RESERVE_CENTS:'300',FANCY_HOME_MONTH_OPENING_CENTS:'0'},new Date('2026-12-03T18:00:00Z')).reserve,300);
+assert.equal(config({FANCY_HOME_PRODUCTION_BUDGET_ENABLED:'yes',FANCY_HOME_BUDGET_MONTH:month,FANCY_HOME_MONTHLY_BUDGET_CENTS:'2000',FANCY_HOME_PACKAGE_RESERVE_CENTS:'300',FANCY_HOME_MONTH_OPENING_CENTS:'0'}),null);
+console.log('Fancy HOME production budget gates and estimates passed');
