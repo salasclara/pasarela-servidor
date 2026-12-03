@@ -4,13 +4,17 @@ const {createHash}=require('node:crypto');
 // Produce original branded typography, not third-party photos. Never publish.
 async function prepareTrendPreview(editorial,{render=renderStoryPng,photoRenderer,skipKey=async()=>false,requireMeasuredPhoto=false,requireAIEditorial=false}={}){
  const items=[];
- for(const draft of editorial.drafts||[]){
+ for(let draft of editorial.drafts||[]){
  if(requireMeasuredPhoto&&!draft.viralEvidence)continue;
  if(draft.status!=='TEXT_PREVIEW'||draft.published!==false||!draft.storyText)continue;
- const key=draft.contentKey||createHash('sha256').update('pasarela:'+draft.editorialTopic).digest('hex');
+ let key=draft.contentKey||createHash('sha256').update('pasarela:'+draft.editorialTopic).digest('hex');
  if(await skipKey(key))continue;
  let photo=null;
  if(photoRenderer&&draft.imageQuery){try{photo=await photoRenderer(draft);}catch{console.log(JSON.stringify({status:'PHOTO_FALLBACK',reason:'PHOTO_UNAVAILABLE'}));}}
+ if(photo?.recoveredDraft){const recovered=photo.recoveredDraft;
+ if(!recovered.contentKey||recovered.published!==false||recovered.status!=='TEXT_PREVIEW'||recovered.viralEvidence?.source!==draft.viralEvidence?.source||recovered.theme!==draft.theme)continue;
+ draft=recovered;key=draft.contentKey;if(await skipKey(key))continue;
+ }
  if(requireMeasuredPhoto&&!photo)continue;
  if(requireAIEditorial&&(!photo||photo.rights!=='AI_EDITORIAL_V1'||photo.visualEvidence?.approved!==true||!Number.isInteger(photo.visualEvidence?.score)||photo.visualEvidence.score<85))continue;
  const buffer=photo?photo.story:await render(draft.storyText);

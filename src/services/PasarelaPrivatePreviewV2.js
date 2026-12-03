@@ -8,7 +8,7 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 function captionHtml(caption){
  return String(caption??'').split(/(https:\/\/(?:www\.pexels\.com\/photo\/[^\s<>"']+|www\.youtube\.com\/watch\?v=[\w-]{11}))/g).map((part,i)=>i%2?'<a href="'+escape(part)+'" target="_blank" rel="noopener noreferrer">'+escape(part)+'</a>':escape(part)).join('');
 }
-const VERSION='editorial-ai-only-2026-12-02-p';
+const VERSION='editorial-ai-only-2026-12-02-q';
 const digest=s=>createHash('sha256').update(s).digest();
 function authorized(header,password){
  if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
@@ -66,7 +66,10 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  else {try{const a=await getPool().query("SELECT result FROM pasarela_ai_sample_attempts_v3 ORDER BY created_at DESC LIMIT 1");if(a.rows[0])diagnostic=a.rows[0].result;}catch{diagnostic=process.env.OPENAI_API_KEY?'Diagnóstico aún no disponible':'Clave no configurada';}}
  if(process.env.PASARELA_AI_EDITORIAL_ENABLED!=='yes')diagnostic='Generador editorial desactivado · no se realizan solicitudes de pago';else {try{const a=(await getPool().query('SELECT day,status FROM pasarela_ai_editorial_attempts_v1 ORDER BY created_at DESC LIMIT 1')).rows[0];diagnostic=(a?a.day+' · '+a.status:'Generador habilitado · sin intento registrado')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?' · Envío habilitado':' · Prueba privada; envío bloqueado');}catch{diagnostic='Generador habilitado · sin intento registrado';}}
  diagnostic+='\nAcceso al modelo (sin generar imágenes): '+modelStatus;
- diagnostic+='\nLímite: segundo intento autorizado; máximo una imagen adicional, sin renovación diaria.';
+ diagnostic+='\nLímite: dos intentos históricos; nuevas generaciones bloqueadas al agotarse. Presupuesto objetivo Pasarela: USD 30/mes; no equivale a facturación ni tope financiero verificado.';
+ diagnostic+='\nEvaluador nuevo: DIGITAL_MAGAZINE_V2 · calidad visual /70, correspondencia /30, total mínimo 85. Recuperación automática: '+(process.env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'?'habilitada para futuras piezas elegibles':'preparada, aún desactivada')+'.';
+ try{const c=(await getPool().query("SELECT status,image_sha256,diagnostic,provider_usage FROM pasarela_quality_calibration_v2 WHERE id='CALIBRATION-V2-LIVE-PILOT-2'")).rows[0];if(c){diagnostic+='\nReevaluación privada (sin imagen nueva): '+c.status;if(c.diagnostic)diagnostic+='\nResultado nuevo: '+JSON.stringify(c.diagnostic);if(c.provider_usage)diagnostic+='\nConsumo Claude reportado: '+JSON.stringify(c.provider_usage);}}catch{}
+ try{const u=(await getPool().query("SELECT count(*) FILTER (WHERE day LIKE 'LIVE-PILOT-%')::int AS attempts,count(*) FILTER (WHERE day LIKE 'LIVE-PILOT-%' AND raw_image IS NOT NULL)::int AS stored,count(*) FILTER (WHERE day LIKE 'LIVE-PILOT-%' AND status='AI_EDITORIAL_REJECTED')::int AS rejected FROM pasarela_ai_editorial_attempts_v1 WHERE date_trunc('month',created_at AT TIME ZONE 'America/Chicago')=date_trunc('month',now() AT TIME ZONE 'America/Chicago')")).rows[0];if(u)diagnostic+='\nConsumo mensual registrado · intentos en vivo: '+u.attempts+' · originales guardados: '+u.stored+' · rechazados: '+u.rejected;}catch{}
  try{const live=(await getPool().query("SELECT day,status FROM pasarela_ai_editorial_attempts_v1 WHERE day IN ('LIVE-PILOT-1','LIVE-PILOT-2') ORDER BY day")).rows;for(const a of live)diagnostic+='\n'+a.day+': '+a.status;}catch{}
  try{const d=(await getPool().query("SELECT draft_summary,review_diagnostic FROM pasarela_ai_editorial_attempts_v1 WHERE day='LIVE-PILOT-2'")).rows[0];if(d?.draft_summary)diagnostic+='\nTema evaluado: '+d.draft_summary.headline+' · Estilo: '+(d.draft_summary.artStyle||'no registrado');if(d?.review_diagnostic)diagnostic+='\nDetalle de evaluación en vivo: '+JSON.stringify(d.review_diagnostic);}catch{}
  diagnostic+='\nDirección artística: Fashion Editorial · Flat Lay Editorial · Street Style · Luxury Detail · Beauty Editorial.';
