@@ -1,6 +1,6 @@
 'use strict';
 // Measured public video popularity; source video is evidence, never a media asset for reuse.
-const queries=['fashion moda outfit','makeup belleza maquillaje','red carpet celebrity moda','Miss Universe pasarela','fashion week runway'];
+const queries=['fashion moda outfit','makeup belleza maquillaje','red carpet celebrity moda','Miss Universe pasarela','fashion week runway','family fashion moda familiar outfits','kids fashion moda infantil ropa niños niñas','teen style moda juvenil outfit','mature style moda adultos belleza madura'];
 const count=v=>typeof v==='string'&&/^\d+$/.test(v)?Number(v):null;
 function selectMeasured(items,previous,now=new Date()){
  return items.flatMap(v=>{
@@ -25,7 +25,7 @@ async function discoverMeasured({pool,apiKey=process.env.YOUTUBE_API_KEY,fetcher
  const ids=[...new Set([...fresh,...tracking.rows.map(r=>r.id).filter(id=>/^[\w-]{11}$/.test(id||''))])].slice(0,50);
  if(!ids.length)return {status:'NO_VIDEO_RESULTS',seeds:[],measuredCount:0};
  const data=await get('videos',{part:'snippet,statistics',id:ids.join(',')});
- const items=(data.items||[]).filter(v=>now.getTime()-Date.parse(v.snippet?.publishedAt)>=0&&now.getTime()-Date.parse(v.snippet?.publishedAt)<=172800000).filter(v=>/\b(fashion|moda|outfit|makeup|maquillaje|beauty|belleza|red carpet|alfombra roja|miss universe|miss universo|runway|pasarela|vestido|dress|couture)\b/i.test(v.snippet?.title||''));
+ const items=(data.items||[]).filter(v=>now.getTime()-Date.parse(v.snippet?.publishedAt)>=0&&now.getTime()-Date.parse(v.snippet?.publishedAt)<=172800000).filter(v=>/\b(fashion|moda|outfit|makeup|maquillaje|beauty|belleza|red carpet|alfombra roja|miss universe|miss universo|runway|pasarela|vestido|dress|couture|family fashion|moda familiar|kids fashion|moda infantil|ropa infantil|teen style|moda juvenil|mature style|moda adultos|belleza madura|peinados|hairstyle)\b/i.test(v.snippet?.title||''));
  const prior=await pool.query('SELECT id,views,engagement,observed_at FROM pasarela_measured_snapshots_v1 WHERE id=ANY($1::text[])',[items.map(v=>v.id)]);
  const seeds=selectMeasured(items,new Map(prior.rows.map(r=>[r.id,r])),now);
  for(const v of items){const views=count(v.statistics?.viewCount),likes=count(v.statistics?.likeCount),comments=count(v.statistics?.commentCount);if(views===null||likes===null||comments===null)continue;await pool.query('INSERT INTO pasarela_measured_snapshots_v1(id,views,engagement,observed_at) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET views=EXCLUDED.views,engagement=EXCLUDED.engagement,observed_at=EXCLUDED.observed_at WHERE pasarela_measured_snapshots_v1.observed_at<EXCLUDED.observed_at',[v.id,views,likes+comments,now]);}
