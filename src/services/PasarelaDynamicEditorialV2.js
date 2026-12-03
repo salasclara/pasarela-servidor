@@ -46,7 +46,7 @@ function validate(raw,seed){
 }
 async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHROPIC_API_KEY,fetcher=fetch,now=new Date(),verifiedSeeds}){
  if(!apiKey||process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED!=='yes')return {status:'DYNAMIC_DISABLED',drafts:[]};
- const seeds=Array.isArray(verifiedSeeds)?verifiedSeeds:selectSeeds({opportunities,candidates},now.getTime());if(!seeds.length)return {status:'NO_ELIGIBLE_SEEDS',drafts:[]};
+ const seeds=Array.isArray(verifiedSeeds)?verifiedSeeds:selectSeeds({opportunities,candidates},now.getTime());if(!seeds.length&&process.env.PASARELA_EDITORIAL_RESERVE_ENABLED!=='yes')return {status:'NO_ELIGIBLE_SEEDS',drafts:[]};
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_viral_outbox_v1 (key text PRIMARY KEY, theme text NOT NULL, caption text NOT NULL, story bytea NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'PREVIEW', external_id text)");
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_dynamic_attempts_v2 (id text PRIMARY KEY, created_at timestamptz DEFAULT now())");
  const recent=await pool.query("SELECT theme,caption,created_at FROM pasarela_viral_outbox_v1 WHERE status IN ('PREVIEW','RESERVED','FEED_SENT','PUBLISHED','RECONCILE_REQUIRED') AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 100");
@@ -54,7 +54,7 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  const production=process.env.PASARELA_PRODUCTION_ENABLED==='yes';
  const cfg=production?budget.config(process.env,now):null;
  if(production&&!cfg)return {status:'OUTSIDE_PREPARATION_OR_BUDGET_NOT_CONFIGURED',drafts:[]};
- const options=seeds.filter(s=>!used.has(normalize(s.theme))&&(!production||freshEvidence(s.viralEvidence,now))).slice(0,5);if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
+ let options=seeds.filter(s=>!used.has(normalize(s.theme))&&(!production||freshEvidence(s.viralEvidence,now))).slice(0,5);if(!options.length&&production&&process.env.PASARELA_EDITORIAL_RESERVE_ENABLED==='yes')options=require('./PasarelaReserveTopicsV1').reserveSeeds(used,normalize).slice(0,5);if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
  const window=production?cfg.id:editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?':pilot-2':'');
  if(production&&!await budget.reservePackage(pool,cfg))return {status:'PRODUCTION_BUDGET_OR_SLOT_LIMIT',drafts:[]};
  let lock=await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window]);
@@ -75,6 +75,7 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  }catch(e){const code=String(e?.message||'');return {status:/^EDITORIAL_[A-Z_]+$/.test(code)?code:'EDITORIAL_INVALID_RESPONSE',drafts:[]};}
  if(recent.rows.some(r=>normalize(r.caption)===normalize(draft.caption)||similarCaption(r.caption,draft.caption)))return {status:'DUPLICATE_CAPTION',drafts:[]};
  if(production)draft.productionReservation=cfg.id;
+ if(seed.evidence==='ORIGINAL_EDITORIAL_RESERVE')draft.editorialReserve=true;
  if(seed.viralEvidence){draft.viralEvidence=seed.viralEvidence;draft.caption+='\n\nTema de actualidad detectado en: '+seed.viralEvidence.source;} return {status:'DYNAMIC_READY',drafts:[draft]};
 }
 module.exports={generate,selectSeeds,validate,windowId,similarCaption,extractEditorial,editorialReservationId};
