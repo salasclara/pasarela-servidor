@@ -36,6 +36,9 @@ on:
       - 'test/fixtures/fancy-home-cajones-review-v1.json'
       - 'src/services/FancyHomeEditorialQualityV2.js'
       - 'src/services/FancyHomeEditorialRecoveryV1.js'
+      - 'src/services/FancyHomeRecoveryReviewStoreV1.js'
+      - 'test/fancy-home-recovery-review-store-v1.test.js'
+      - 'test/fancy-publication-observer-cost-link-v1.test.js'
       - 'src/services/FancyHomeProductionBudgetV1.js'
       - 'src/services/FancyHomeAIVisualV1.js'
       - 'src/services/FancyFacebookMetricsCollectorV1.js'
@@ -76,6 +79,7 @@ jobs:
           node --check src/services/FancyHomeJPEGDecodeV1.js
           node --check src/services/FancyHomeEditorialQualityV2.js
           node --check src/services/FancyHomeEditorialRecoveryV1.js
+          node --check src/services/FancyHomeRecoveryReviewStoreV1.js
           node --check src/services/FancyHomeProductionBudgetV1.js
           node --check src/services/FancyFacebookMetricsCollectorV1.js
           node --check src/services/FancyAnalyticsHistory.js
@@ -119,6 +123,8 @@ jobs:
           node test/fancy-instagram-endpoint-safety-v1.test.js
           node test/fancy-home-ai-visual-v1.test.js
           node test/fancy-home-editorial-quality-v2.test.js
+          node test/fancy-home-recovery-review-store-v1.test.js
+          node test/fancy-publication-observer-cost-link-v1.test.js
           node test/fancy-home-production-budget-v1.test.js
           node test/fancy-facebook-metrics-collector-v1.test.js
           node test/fancy-instagram-checkpoint-preview.test.js
