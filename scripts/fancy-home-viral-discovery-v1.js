@@ -106,6 +106,7 @@ async function runFancyHomeDiscovery({
       adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY, pool, budgetId }),
       now
     });
+    if (proposal) proposal.productionBudgetId = budgetId;
     let visualStatus = 'NOT_REQUESTED';
     let reviewStore = null;
     if (proposal && env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes') {
