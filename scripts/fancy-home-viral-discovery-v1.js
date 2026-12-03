@@ -7,6 +7,7 @@ const { discoverMeasured } = require('../src/services/PasarelaMeasuredViralV1');
 const { classifyTikTok } = require('../src/services/TikTokTrendEvidenceV1');
 const { qualifyHomeCandidate, createFancyHomeAnthropicAdapter, generateFancyHomeDraft } =
   require('../src/services/FancyHomeViralEditorialV1');
+const { renderFancyHomeVisual } = require('../src/services/FancyHomeAIVisualV1');
 
 async function fetchText(url) {
   const allowed = new Set(['news.google.com', 'trends.google.com']);
@@ -59,11 +60,11 @@ async function runFancyHomeDiscovery({
 } = {}) {
   if (env.FANCY_HOME_VIRAL_DISCOVERY_ENABLED !== 'yes')
     return { status: 'DISABLED', brand: 'fancy_home', published: false };
-  const needsDb = !!env.YOUTUBE_API_KEY ||
+  const needsDb = !!env.YOUTUBE_API_KEY || env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes' ||
     (env.TIKTOK_MCP_ENABLED === 'yes' && !!env.TIKTOK_MCP_BOOTSTRAP);
   let pool = null;
   if (needsDb) {
-    if (!env.TIKTOK_MCP_DATABASE_URL) throw Error('TIKTOK_MCP_DATABASE_URL required for measured/TikTok discovery');
+    if (!env.TIKTOK_MCP_DATABASE_URL) throw Error('TIKTOK_MCP_DATABASE_URL required for measured/TikTok discovery and visual attempt ledger');
     const { Pool } = PoolClass ? { Pool: PoolClass } : require('pg');
     pool = new Pool({ connectionString: env.TIKTOK_MCP_DATABASE_URL, max: 1, connectionTimeoutMillis: 10000 });
   }
@@ -98,14 +99,28 @@ async function runFancyHomeDiscovery({
       adapter: createFancyHomeAnthropicAdapter({ apiKey: env.ANTHROPIC_API_KEY }),
       now
     });
+    let visualStatus = 'NOT_REQUESTED';
+    if (proposal && env.FANCY_HOME_AI_VISUAL_ENABLED === 'yes') {
+      const generated = await renderFancyHomeVisual(proposal.draft, { pool, env });
+      visualStatus = generated.status;
+      if (generated.status === 'AI_EDITORIAL_APPROVED') {
+        proposal.visual = generated.visual;
+        proposal.visualEvidence = generated.visualEvidence;
+        proposal.visualStatus = generated.status;
+      } else {
+        return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle,
+          visualStatus, draftSaved: false, requiresVisualReview: true };
+      }
+    }
     if (env.FANCY_HOME_SAVE_REVIEW !== 'yes')
-      return { ...summary, draft: proposal?.draft || null, visualBrief: proposal?.visualBrief || null, artStyle: proposal?.artStyle || null, visualPolicyVersion: proposal?.visualPolicyVersion || null, draftSaved: false };
+      return { ...summary, draft: proposal?.draft || null, visualBrief: proposal?.visualBrief || null, artStyle: proposal?.artStyle || null,
+        visualPolicyVersion: proposal?.visualPolicyVersion || null, visualStatus, draftSaved: false };
     if (!env.FANCY_EDITORIAL_GITHUB_TOKEN) throw Error('FANCY_EDITORIAL_GITHUB_TOKEN required to save review draft');
     const { createFancyDraftReviewStore } = require('../src/services/FancyDraftReviewStoreV1');
     const saved = await createFancyDraftReviewStore({
       token: env.FANCY_EDITORIAL_GITHUB_TOKEN, dryRun: false
     }).save(proposal);
-    return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, draftSaved: saved.saved, reviewPath: saved.path, reviewBranch: saved.branch };
+    return { ...summary, draft: proposal.draft, visualBrief: proposal.visualBrief, artStyle: proposal.artStyle, visualPolicyVersion: proposal.visualPolicyVersion, visualStatus, visualEvidence: proposal.visualEvidence || null, draftSaved: saved.saved, reviewPath: saved.path, reviewAssets: saved.assets || {}, reviewBranch: saved.branch };
   } finally {
     if (pool) await pool.end();
   }
