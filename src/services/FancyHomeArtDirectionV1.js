@@ -33,8 +33,8 @@ const STYLES = Object.freeze({
   })
 });
 const STYLE_IDS = Object.freeze(Object.keys(STYLES));
+const { RUBRIC: REVIEW_MAX, assessHomeReview } = require('./FancyHomeEditorialQualityV2');
 const MIN_SCORE = 85;
-const REVIEW_MAX = Object.freeze({ relevance: 25, editorialQuality: 20, composition: 15, materialFidelity: 15, lighting: 10, realism: 15 });
 function selectHomeArtDirection({ title = '', visualBrief = '' } = {}) {
   const text = String(title) + ' ' + String(visualBrief);
   const id = STYLE_IDS.find(key => STYLES[key].cues.test(text)) || 'INTERIOR_DESIGN_EDITORIAL';
@@ -68,13 +68,8 @@ function buildFancyHomeImagePrompt({ title = '', visualBrief = '', artStyle } = 
   };
 }
 function evaluateHomeVisual(raw) {
-  if (!raw || raw.matchesTheme !== true || raw.noMisleadingProduct !== true || raw.noCriticalDefects !== true) return null;
-  let score = 0;
-  for (const [key, max] of Object.entries(REVIEW_MAX)) {
-    if (!Number.isInteger(raw[key]) || raw[key] < 0 || raw[key] > max) return null;
-    score += raw[key];
-  }
-  if (score < MIN_SCORE) return null;
-  return { approved: true, score, minimumScore: MIN_SCORE, criteria: Object.fromEntries(Object.keys(REVIEW_MAX).map(k => [k, raw[k]])), model: 'claude-sonnet-4-6' };
+  const result = assessHomeReview(raw);
+  if (!result.approved) return null;
+  return { ...result, approved: true, model: 'claude-sonnet-4-6' };
 }
 module.exports = { STYLES, STYLE_IDS, MIN_SCORE, REVIEW_MAX, selectHomeArtDirection, productImagePolicy, buildFancyHomeImagePrompt, evaluateHomeVisual };
