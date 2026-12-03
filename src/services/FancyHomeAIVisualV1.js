@@ -17,7 +17,8 @@ async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch}=
  const direction=selectHomeArtDirection({title:draft.title,visualBrief:draft.visualBrief});
  const prompt=buildFancyHomeImagePrompt({title:draft.title,visualBrief:draft.visualBrief,artStyle:direction.id});
  if(!prompt.allowed)return {status:prompt.reason,artStyle:direction.id};
- await pool.query("CREATE TABLE IF NOT EXISTS fancy_home_ai_visual_attempts_v1 (draft_slug text PRIMARY KEY, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), art_style text NOT NULL, review_diagnostic jsonb, raw_image bytea)");
+ await pool.query("CREATE TABLE IF NOT EXISTS fancy_home_ai_visual_attempts_v1 (draft_slug text PRIMARY KEY, status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), art_style text NOT NULL, review_diagnostic jsonb, raw_image bytea, feed_image bytea, story_image bytea, visual_metadata jsonb)");
+ await pool.query('ALTER TABLE fancy_home_ai_visual_attempts_v1 ADD COLUMN IF NOT EXISTS feed_image bytea, ADD COLUMN IF NOT EXISTS story_image bytea, ADD COLUMN IF NOT EXISTS visual_metadata jsonb');
  const reserved=await pool.query("INSERT INTO fancy_home_ai_visual_attempts_v1(draft_slug,status,art_style) VALUES($1,'REQUEST_STARTED',$2) ON CONFLICT DO NOTHING RETURNING draft_slug",[draft.slug,direction.id]);
  if(!reserved.rowCount)return {status:'ATTEMPT_ALREADY_RESERVED'};
  const set=async(status,diagnostic=null)=>{await pool.query('UPDATE fancy_home_ai_visual_attempts_v1 SET status=$2,review_diagnostic=$3::jsonb WHERE draft_slug=$1',[draft.slug,status,diagnostic?JSON.stringify(diagnostic):null]);};
@@ -43,6 +44,8 @@ async function renderFancyHomeVisual(draft,{pool,env=process.env,fetcher=fetch}=
   if(!evidence)return {status:'AI_EDITORIAL_REJECTED',visualEvidence:diagnostic};
   stage='COMPOSITION';
   const feed=composeFancyHomeLayout({image},draft.title,1080,1350),story=composeFancyHomeLayout({image},draft.title,1080,1920);
+  const visualHashes={imageSha256:sha(bytes),feedSha256:sha(feed),storySha256:sha(story),mimeType:'image/jpeg',feedMimeType:'image/png',storyMimeType:'image/png'};
+  await pool.query('UPDATE fancy_home_ai_visual_attempts_v1 SET feed_image=$2,story_image=$3,visual_metadata=$4::jsonb WHERE draft_slug=$1',[draft.slug,feed,story,JSON.stringify(visualHashes)]);
   return {status:'AI_EDITORIAL_APPROVED',artStyle:direction.id,aiDisclosure:'Imagen ilustrativa generada con IA',visualEvidence:{...evidence,imageSha256:sha(bytes)},visual:{
    imageBase64:bytes.toString('base64'),imageSha256:sha(bytes),mimeType:'image/jpeg',
    feedBase64:feed.toString('base64'),feedSha256:sha(feed),feedMimeType:'image/png',
