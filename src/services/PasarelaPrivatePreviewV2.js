@@ -8,20 +8,31 @@ const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>'
 function captionHtml(caption){
  return String(caption??'').split(/(https:\/\/(?:www\.pexels\.com\/photo\/[^\s<>"']+|www\.youtube\.com\/watch\?v=[\w-]{11}))/g).map((part,i)=>i%2?'<a href="'+escape(part)+'" target="_blank" rel="noopener noreferrer">'+escape(part)+'</a>':escape(part)).join('');
 }
-const VERSION='editorial-ai-only-2026-12-02-o';
+const VERSION='editorial-ai-only-2026-12-02-p';
 const digest=s=>createHash('sha256').update(s).digest();
 function authorized(header,password){
  if(typeof header!=='string'||!header.startsWith('Basic ')||header.length>2048)return false;
  try{return timingSafeEqual(digest(Buffer.from(header.slice(6),'base64').toString('utf8')),digest('pasarela:'+password));}catch{return false;}
 }
-function page(rows,diagnostic='',radar='Sin medición registrada'){
- return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pasarela · Vista privada</title><style>body{font:16px system-ui,sans-serif;background:#f5f3f7;color:#23152f;margin:0}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:24px}article{background:white;padding:20px;border-radius:12px;margin:18px 0;border-top:4px solid #e91e8f}small{color:#555}p{white-space:pre-wrap;overflow-wrap:anywhere}.images{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}figure{margin:0}img{width:100%;height:auto;display:block}figcaption{margin-bottom:8px;font-weight:600}@media(max-width:600px){.images{grid-template-columns:1fr}}</style></head><body><main><h1>Pasarela · Vista privada</h1><small>Versión: '+escape(VERSION)+' · '+escape(String(process.env.RAILWAY_GIT_COMMIT_SHA||'sin SHA').slice(0,12))+'</small><p>Contenido real almacenado por el motor. Solo lectura. Nuevo estándar: solo imágenes IA aprobadas; las piezas anteriores de Pexels no son elegibles.</p><p><strong>Radar YouTube:</strong> '+escape(radar)+'</p><p><strong>Generador editorial IA:</strong> '+escape(diagnostic)+'</p><p><a href="/">Actualizar</a> · <a href="/historial">Historial (incluye Pexels)</a> · <a href="/original-editorial">Original IA (si está disponible)</a> · <a href="/original-en-vivo-2">Segundo intento (privado)</a> · <a href="/comparar-intentos">Comparar originales y huellas digitales</a> · <a href="/original-en-vivo-1">Primer intento (privado)</a></p>'+ (rows.length?rows.map(r=>'<article><h2>'+escape(r.theme)+'</h2><small>'+escape(r.created_at?.toISOString?.()||r.created_at)+' UTC · '+escape(r.status)+'</small><p>'+captionHtml(r.caption)+'</p><div class="images">'+(r.has_feed?'<figure><figcaption>Feed</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/feed" alt="Imagen para feed"></figure>':'')+'<figure><figcaption>Historia</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/story" alt="Imagen para historia"></figure></div></article>').join(''):'<p>Todavía no hay nuevas piezas editoriales. Las anteriores están en Historial.</p>')+'</main></body></html>';
+function page(rows,diagnostic='',radar='Sin medición registrada',comparison=''){
+ return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pasarela · Vista privada</title><style>body{font:16px system-ui,sans-serif;background:#f5f3f7;color:#23152f;margin:0}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:24px}article{background:white;padding:20px;border-radius:12px;margin:18px 0;border-top:4px solid #e91e8f}small{color:#555}p{white-space:pre-wrap;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere}.comparison-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.comparison-grid article{min-width:0;overflow-wrap:anywhere}.images{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}figure{margin:0}img{width:100%;height:auto;display:block}figcaption{margin-bottom:8px;font-weight:600}@media(max-width:600px){.images{grid-template-columns:1fr}}</style></head><body><main><h1>Pasarela · Vista privada</h1><small>Versión: '+escape(VERSION)+' · '+escape(String(process.env.RAILWAY_GIT_COMMIT_SHA||'sin SHA').slice(0,12))+'</small><p>Contenido real almacenado por el motor. Solo lectura. Nuevo estándar: solo imágenes IA aprobadas; las piezas anteriores de Pexels no son elegibles.</p><p><strong>Radar YouTube:</strong> '+escape(radar)+'</p><p><strong>Generador editorial IA:</strong> '+escape(diagnostic)+'</p><p><a href="/">Actualizar</a> · <a href="/historial">Historial (incluye Pexels)</a> · <a href="/original-editorial">Original IA (si está disponible)</a> · <a href="/original-en-vivo-2">Segundo intento (privado)</a> · <a href="#comparacion">Comparar originales y huellas digitales</a> · <a href="/original-en-vivo-1">Primer intento (privado)</a></p>'+comparison+ (rows.length?rows.map(r=>'<article><h2>'+escape(r.theme)+'</h2><small>'+escape(r.created_at?.toISOString?.()||r.created_at)+' UTC · '+escape(r.status)+'</small><p>'+captionHtml(r.caption)+'</p><div class="images">'+(r.has_feed?'<figure><figcaption>Feed</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/feed" alt="Imagen para feed"></figure>':'')+'<figure><figcaption>Historia</figcaption><img loading="lazy" src="/image/'+escape(r.key)+'/story" alt="Imagen para historia"></figure></div></article>').join(''):'<p>Todavía no hay nuevas piezas editoriales. Las anteriores están en Historial.</p>')+'</main></body></html>';
 }
-function compareOriginals(rows){
- const items=rows.filter(r=>['LIVE-PILOT-1','LIVE-PILOT-2'].includes(r.day)).map(r=>({day:r.day,status:r.status,draft:r.draft_summary,review:r.review_diagnostic,sha:Buffer.isBuffer(r.raw_image)?createHash('sha256').update(r.raw_image).digest('hex'):null,bytes:Buffer.isBuffer(r.raw_image)?r.raw_image.length:0}));
+function comparisonSection(rows,{inline=false}={}){
+ const items=rows.filter(r=>['LIVE-PILOT-1','LIVE-PILOT-2'].includes(r.day)).map(r=>{
+ const raw=Buffer.isBuffer(r.raw_image)?r.raw_image:null;
+ const sha=raw?createHash('sha256').update(raw).digest('hex'):null;
+ const jpeg=raw&&raw.length>=24&&raw[0]===255&&raw[1]===216&&raw[2]===255;
+ const url='/original-en-vivo-'+(r.day==='LIVE-PILOT-1'?'1':'2')+'?sha='+sha;
+ // Only bounded JPEG bytes can be embedded, never user-authored HTML or arbitrary media.
+ const src=inline&&jpeg&&raw.length<=4000000?'data:image/jpeg;base64,'+raw.toString('base64'):url;
+ return {day:r.day,status:r.status,draft:r.draft_summary,review:r.review_diagnostic,sha,bytes:raw?.length||0,src};
+ });
  const first=items.find(x=>x.day==='LIVE-PILOT-1'),second=items.find(x=>x.day==='LIVE-PILOT-2');
  const verdict=first?.sha&&second?.sha?(first.sha===second.sha?'MISMO ARCHIVO JPEG (SHA-256 idéntico)':'ARCHIVOS JPEG DISTINTOS (SHA-256 diferente; pueden parecerse visualmente)'):'Comparación no disponible: falta un original.';
- return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Comparación de originales</title><style>body{font:16px system-ui;background:#f5f3f7;color:#23152f;margin:16px}main{max-width:1100px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}article{background:#fff;padding:14px;border-radius:8px;overflow-wrap:anywhere}img{width:100%;height:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body><main><a href="/">Volver al panel</a><h1>Comparación privada de los intentos</h1><p><strong>'+escape(verdict)+'</strong></p><p>Huellas calculadas directamente sobre los originales almacenados. Sin llamadas a generadores ni evaluadores.</p><div class="grid">'+items.map(r=>'<article><h2>'+escape(r.day)+'</h2><p>'+escape(r.status)+'</p><p>SHA-256: '+escape(r.sha||'No disponible')+'<br>Bytes: '+r.bytes+'</p><p>Tema: '+escape(r.draft?.headline||'No registrado')+'<br>Descripción visual: '+escape(r.draft?.subject||'No registrada')+'<br>Estilo: '+escape(r.draft?.artStyle||'No registrado')+'</p>'+(r.sha?'<img src="/original-en-vivo-'+(r.day==='LIVE-PILOT-1'?'1':'2')+'?sha='+r.sha+'" alt="Original '+escape(r.day)+'">':'')+'<pre>'+escape(r.review?JSON.stringify(r.review,null,2):'Evaluación detallada no disponible')+'</pre></article>').join('')+'</div></main></body></html>';
+ return '<section id="comparacion"><h2>Comparación privada de los intentos</h2><p><strong>'+escape(verdict)+'</strong></p><p>Huellas calculadas directamente sobre los originales almacenados. Sin llamadas a generadores ni evaluadores.</p><div class="comparison-grid">'+items.map(r=>'<article><h3>'+escape(r.day)+'</h3><p>'+escape(r.status)+'</p><p>SHA-256: '+escape(r.sha||'No disponible')+'<br>Bytes: '+r.bytes+'</p><p>Tema: '+escape(r.draft?.headline||'No registrado')+'<br>Descripción visual: '+escape(r.draft?.subject||'No registrada')+'<br>Estilo: '+escape(r.draft?.artStyle||'No registrado')+'</p>'+(r.sha?'<img src="'+escape(r.src)+'" alt="Original '+escape(r.day)+'">':'')+'<pre>'+escape(r.review?JSON.stringify(r.review,null,2):'Evaluación detallada no disponible')+'</pre></article>').join('')+'</div></section>';
+}
+function compareOriginals(rows){
+ return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Comparación de originales</title><style>body{font:16px system-ui;background:#f5f3f7;color:#23152f;margin:16px}main{max-width:1100px;margin:auto}.comparison-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}article{background:#fff;padding:14px;border-radius:8px;overflow-wrap:anywhere}img{width:100%;height:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body><main><a href="/">Volver al panel</a>'+comparisonSection(rows,{inline:true})+'</main></body></html>';
 }
 function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,connectionString=process.env.TIKTOK_MCP_DATABASE_URL,port=8080}={}){
  if(!Number.isInteger(port)||port<1||port>65535){console.log(JSON.stringify({status:'PRIVATE_PREVIEW_DISABLED'}));return null;}
@@ -37,7 +48,7 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  res.setHeader('X-Frame-Options','DENY');
  res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
- res.setHeader('Content-Security-Policy',"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+ res.setHeader('Content-Security-Policy',"default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
  const send=(code,body,type='text/plain; charset=utf-8')=>{res.writeHead(code,{'Content-Type':type});res.end(body);};
  if(req.method!=='GET'){send(405,'Method not allowed');return;}
  const pathname=(req.url||'').split('?')[0];
@@ -64,7 +75,12 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  let radar=process.env.YOUTUBE_API_KEY?'Clave configurada; sin medición registrada':'Falta YOUTUBE_API_KEY';
  try{const r=(await getPool().query('SELECT status,measured_count,above_threshold,qualified_count,observed_at FROM pasarela_measured_health_v1 WHERE id=1')).rows[0];if(r)radar=[r.status,'Videos medidos: '+(r.measured_count??'—'),'Con 100.000 vistas: '+(r.above_threshold??'—'),'Con crecimiento comprobado: '+(r.qualified_count??'—'),'Última medición: '+(r.observed_at?.toISOString?.()||r.observed_at)].join('\n');}catch{}
  if(pathname==='/radar'){send(200,VERSION+'\n'+radar);return;}
- send(200,page(q.rows,diagnostic,radar),'text/html; charset=utf-8');return;
+ let comparison='';
+ if(pathname==='/'){
+ try{const originals=(await getPool().query("SELECT day,status,CASE WHEN octet_length(raw_image)<=18000000 THEN raw_image ELSE NULL END AS raw_image,draft_summary,review_diagnostic FROM pasarela_ai_editorial_attempts_v1 WHERE day IN ('LIVE-PILOT-1','LIVE-PILOT-2') ORDER BY day")).rows;comparison=comparisonSection(originals,{inline:true});}
+ catch{comparison='<section id="comparacion"><h2>Comparación privada</h2><p>Los originales no se pudieron consultar en esta solicitud.</p></section>';}
+ }
+ send(200,page(q.rows,diagnostic,radar,comparison),'text/html; charset=utf-8');return;
  }
  if(pathname==='/comparar-intentos'){
  const originals=(await getPool().query("SELECT day,status,raw_image,draft_summary,review_diagnostic FROM pasarela_ai_editorial_attempts_v1 WHERE day IN ('LIVE-PILOT-1','LIVE-PILOT-2') ORDER BY day")).rows;
@@ -88,4 +104,4 @@ function startPrivatePreview({password=process.env.PASARELA_PREVIEW_PASSWORD,con
  server.listen(port,'0.0.0.0',()=>console.log(JSON.stringify({status:'PRIVATE_PREVIEW_READY',port,version:VERSION,commit:String(process.env.RAILWAY_GIT_COMMIT_SHA||'').slice(0,12)})));
  return ()=>{server.close();if(pool)pool.end().catch(()=>{});};
 }
-module.exports={authorized,page,startPrivatePreview,captionHtml,compareOriginals};
+module.exports={authorized,page,startPrivatePreview,captionHtml,compareOriginals,comparisonSection};
