@@ -5,6 +5,7 @@
 const {prepareFacebookJob,createFacebookLinkAdapter}=require('./FancyFacebookDistributorV1');
 const {createFancyDistributionStore}=require('./FancyDistributionStoreV1');
 const {createFancyFacebookWorkflow}=require('./FancyFacebookWorkflowV1');
+const {stageFromReviewedFeed}=require('./FancyWebSocialStagingPreviewV1');
 const ORIGIN='https://www.fancybyroxette.com';
 const FEED=ORIGIN+'/editorial-feed.json';
 const PAGE='2645809545432358';
@@ -55,32 +56,41 @@ async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,pub
     if(handled>=limit)break;
     if(!eligible(e))continue;
     const job=prepareFacebookJob(asArticle(e));
-    await verifyArticle(fetchImpl,e);
     if(dryRun){
+      await verifyArticle(fetchImpl,e);
       results.push({slug:e.slug,state:'DRY_RUN',wouldStage:true,wouldPost:false});
       handled++;
       continue;
     }
-    const flow=createFancyFacebookWorkflow({store,adapter});
-    const staged=await flow.stage(asArticle(e));
+    let staged;
+    try{
+      // Validates the public, reviewed image hash and stages independent
+      // Facebook/Instagram queue jobs. Instagram stays pending review here.
+      staged=await stageFromReviewedFeed({entry:e,store,fetchImpl});
+    }catch(error){
+      results.push({slug:e.slug,state:'image_or_review_blocked',posted:false,
+        reason:String(error.message||error).slice(0,200)});
+      continue;
+    }
     const state=await store.get(job.idempotencyKey);
-    if(!state)throw new Error('Distribution job missing after staging: '+e.slug);
-    // Existing terminal jobs are visible for diagnosis but do not consume this
-    // slot's capacity. Continue scanning so an old published article cannot
-    // block a new approved article later in the feed.
+    const instagramState=await store.get(staged.instagramKey);
+    if(!state||!instagramState)throw new Error('Distribution job missing after staging: '+e.slug);
+    const instagram={state:instagramState.state,queued:staged.instagram.inserted};
+    // Terminal Facebook jobs are diagnostic only. A newly queued Instagram job
+    // still consumes the article slot, but is never approved or sent here.
     if(['published','outcome_unknown','sending','failed'].includes(state.state)){
-      results.push({slug:e.slug,state:state.state,posted:false});
+      results.push({slug:e.slug,state:state.state,posted:false,instagram});
+      if(staged.instagram.inserted)handled++;
       continue;
     }
     if(!autoSend){
-      // Stage at most one *new* review job per slot. An existing pending job
-      // is left for review and does not prevent scanning for a fresh candidate.
-      if(staged.inserted){
-        results.push({slug:e.slug,state:state.state,posted:false});
+      if(staged.facebook.inserted||staged.instagram.inserted){
+        results.push({slug:e.slug,state:state.state,posted:false,instagram});
         handled++;
       }
       continue;
     }
+    const flow=createFancyFacebookWorkflow({store,adapter});
     if(state.state==='pending_review')await flow.approve(job.idempotencyKey);
     const sent=await flow.send(job,{explicitAuthorization:true});
     let analyticsRecorded=false;
@@ -93,7 +103,7 @@ async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,pub
       }catch(_error){}
     }
     results.push({slug:e.slug,state:sent.sent?'published':'not_sent',
-      posted:sent.sent===true,analyticsRecorded});
+      posted:sent.sent===true,analyticsRecorded,instagram});
     handled++;
   }
   return {mode:dryRun?'DRY_RUN':autoSend?'LIVE_SEND':'LIVE_STAGE',
