@@ -54,6 +54,36 @@ async function reservePackage(pool,c){
  await client.query('COMMIT');return !!row.rowCount;
  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
 }
+// A single text-only recovery on the same reservation, never a new package.
+async function claimEditorialRecovery(pool,c){
+ if(!c)return null;
+ const retryId=c.id+':editorial-recovery-v1';
+ const client=await pool.connect();
+ try{
+ await client.query('BEGIN');
+ await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",['pasarela-budget:'+c.month]);
+ // The observed pre-migration Dec 3 18:00 failure is the only legacy exception.
+ const legacy=c.id==='PROD:2026-12-03:18';
+ const eligible=await client.query(`SELECT b.id FROM pasarela_production_budget_v1 b
+ JOIN pasarela_dynamic_attempts_v2 a ON a.id=b.id
+ WHERE b.id=$1 AND b.month=$2 AND b.status='RESERVED' AND b.paid_calls=1
+ AND NOT b.cost_unknown AND b.estimated_micros>=0 AND b.reserved_cents=$3
+ AND b.estimated_micros<b.reserved_cents::bigint*10000
+ AND a.provider_usage IS NOT NULL
+ AND (a.validation_status='EDITORIAL_UNSUPPORTED_CONTENT' OR ($4::boolean AND a.validation_status IS NULL))
+ AND NOT EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 i WHERE i.day=b.id)
+ AND NOT EXISTS(SELECT 1 FROM pasarela_production_budget_v1 x WHERE x.month=b.month AND (x.cost_unknown OR x.estimated_micros>x.reserved_cents::bigint*10000))
+ AND (SELECT ceil(coalesce(sum(CASE WHEN x.status='SETTLED' THEN x.estimated_micros ELSE x.reserved_cents::bigint*10000 END),0)/10000.0) FROM pasarela_production_budget_v1 x WHERE x.month=b.month)+$5<=$6
+ AND (SELECT count(*) FROM pasarela_production_budget_v1 x WHERE x.month=b.month)<=$7
+ FOR UPDATE OF b`,[c.id,c.month,c.reserve,legacy,c.opening,c.budget,c.maxPackages]);
+ if(!eligible.rowCount){await client.query('ROLLBACK');return null;}
+ const lock=await client.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[retryId]);
+ if(!lock.rowCount){await client.query('ROLLBACK');return null;}
+ await client.query('COMMIT');
+ console.log(JSON.stringify({status:'EDITORIAL_RECOVERY_RESERVED',slot:c.id}));
+ return retryId;
+ }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+}
 async function claimImage(pool,id){
  const r=await pool.query("UPDATE pasarela_production_budget_v1 SET status='IMAGE_CLAIMED' WHERE id=$1 AND status='RESERVED' RETURNING id",[id]);return !!r.rowCount;
 }
@@ -68,4 +98,4 @@ async function finishPaid(pool,id,provider,usage){
  const q=await pool.query("UPDATE pasarela_production_budget_v1 SET estimated_micros=estimated_micros+$2,cost_unknown=false WHERE id=$1 AND cost_unknown=true RETURNING (estimated_micros<=reserved_cents::bigint*10000) AS within_reserve",[id,micros]);
  return q.rows?.[0]?.within_reserve===true;
 }
-module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted,reservationBlockReasons};
+module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted,reservationBlockReasons,claimEditorialRecovery};
