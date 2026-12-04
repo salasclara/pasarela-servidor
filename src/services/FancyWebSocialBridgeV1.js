@@ -9,7 +9,6 @@ const ORIGIN='https://www.fancybyroxette.com';
 const FEED=ORIGIN+'/editorial-feed.json';
 const PAGE='2645809545432358';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
 function eligible(entry) {
   if(!entry||entry.status!=='published'||entry.distributionApproved!==true||
     entry.category!=='HOME'||typeof entry.slug!=='string'||
@@ -39,7 +38,6 @@ async function readFeed(fetchImpl) {
 }
 async function verifyArticle(fetchImpl,entry) {
   const html=await (await safeFetch(fetchImpl,entry.url)).text();
-  // Match the *actual* deployed title and canonical, not merely HTTP 200.
   if(!html.includes('<title>'+esc(entry.title)+' | Fancy By Roxette</title>')||
      !html.includes('rel="canonical" href="'+entry.url+'"'))
     throw new Error('Article title/canonical not verified: '+entry.slug);
@@ -52,31 +50,63 @@ async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,pub
   if(dryRun&&autoSend)throw new Error('Cannot send during dry run');
   const entries=await readFeed(fetchImpl);
   const results=[];
+  let handled=0;
   for(const e of entries) {
-    if(results.length>=limit)break;
+    if(handled>=limit)break;
     if(!eligible(e))continue;
     const job=prepareFacebookJob(asArticle(e));
-    await verifyArticle(fetchImpl,e);
-    if(dryRun){results.push({slug:e.slug,state:'DRY_RUN',wouldStage:true,wouldPost:false});continue;}
-    const flow=createFancyFacebookWorkflow({store,adapter});
-    await flow.stage(asArticle(e));
-    const state=await store.get(job.idempotencyKey);
-    if(state.state==='published'||state.state==='outcome_unknown'||state.state==='sending'||state.state==='failed'){
-      results.push({slug:e.slug,state:state.state,posted:false});continue;
+    if(dryRun){
+      await verifyArticle(fetchImpl,e);
+      results.push({slug:e.slug,state:'DRY_RUN',wouldStage:true,wouldPost:false});
+      handled++;
+      continue;
     }
-    if(!autoSend){results.push({slug:e.slug,state:state.state,posted:false});continue;}
+    let staged;
+    try{
+      // Loaded at call time to avoid a module cycle: the preview helper imports
+      // this module's policy and article-verification functions.
+      const {stageFromReviewedFeed}=require('./FancyWebSocialStagingPreviewV1');
+      // Validates the public, reviewed image hash and stages independent
+      // Facebook/Instagram queue jobs. Instagram stays pending review here.
+      staged=await stageFromReviewedFeed({entry:e,store,fetchImpl});
+    }catch(error){
+      results.push({slug:e.slug,state:'image_or_review_blocked',posted:false,
+        reason:String(error.message||error).slice(0,200)});
+      continue;
+    }
+    const state=await store.get(job.idempotencyKey);
+    const instagramState=await store.get(staged.instagramKey);
+    if(!state||!instagramState)throw new Error('Distribution job missing after staging: '+e.slug);
+    const instagram={state:instagramState.state,queued:staged.instagram.inserted};
+    if(['published','outcome_unknown','sending','failed'].includes(state.state)){
+      results.push({slug:e.slug,state:state.state,posted:false,instagram});
+      if(staged.instagram.inserted)handled++;
+      continue;
+    }
+    if(!autoSend){
+      if(staged.facebook.inserted||staged.instagram.inserted){
+        results.push({slug:e.slug,state:state.state,posted:false,instagram});
+        handled++;
+      }
+      continue;
+    }
+    const flow=createFancyFacebookWorkflow({store,adapter});
     if(state.state==='pending_review')await flow.approve(job.idempotencyKey);
     const sent=await flow.send(job,{explicitAuthorization:true});
     let analyticsRecorded=false;
     if(sent.sent&&publicationObserver){
       try{
-        await publicationObserver.observeFacebookPublication({category:'HOME',headline:e.title,visualStrategy:e.visual?.artStyle||e.visual?.strategy||null,externalPostId:sent.externalPostId,articleSlug:e.slug});
+        await publicationObserver.observeFacebookPublication({category:'HOME',headline:e.title,
+          visualStrategy:e.visual?.artStyle||e.visual?.strategy||null,
+          externalPostId:sent.externalPostId,articleSlug:e.slug});
         analyticsRecorded=true;
       }catch(_error){}
     }
-    results.push({slug:e.slug,state:sent.sent?'published':'not_sent',posted:sent.sent===true,analyticsRecorded});
+    results.push({slug:e.slug,state:sent.sent?'published':'not_sent',
+      posted:sent.sent===true,analyticsRecorded,instagram});
+    handled++;
   }
   return {mode:dryRun?'DRY_RUN':autoSend?'LIVE_SEND':'LIVE_STAGE',
-    processed:results.length,results};
+    processed:handled,results};
 }
 module.exports={FEED,eligible,readFeed,verifyArticle,runBridge};
