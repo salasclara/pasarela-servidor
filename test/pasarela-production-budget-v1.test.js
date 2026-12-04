@@ -56,3 +56,24 @@ test('reservation diagnostics identify all blocking conditions without changing 
  assert.deepEqual(reservationBlockReasons({total:0,daily:0,same:0,packages:0,exceptions:0},c),[]);
  assert.deepEqual(reservationBlockReasons({total:1881,daily:5,same:1,packages:155,exceptions:1},c),['SLOT_ALREADY_RESERVED','DAILY_PACKAGE_LIMIT','MONTHLY_PACKAGE_LIMIT','UNRECONCILED_OR_OVER_RESERVE_COST','MONTHLY_BUDGET_LIMIT']);
 });
+
+test('editorial recovery requires a reconciled text-only reservation and claims once',async()=>{
+ const {claimEditorialRecovery}=require('../src/services/PasarelaProductionBudgetV1');
+ const c=config(env,now);
+ let eligible=false,claimed=false,checks=[];
+ const client={query:async(sql,args)=>{
+ if(sql.startsWith('SELECT b.id')){checks.push(sql);return {rowCount:eligible?1:0};}
+ if(sql.startsWith('INSERT INTO pasarela_dynamic_attempts')){if(claimed)return {rowCount:0};claimed=true;return {rowCount:1};}
+ return {};
+ },release(){}};
+ const pool={connect:async()=>client};
+ assert.equal(await claimEditorialRecovery(pool,c),null);
+ eligible=true;
+ assert.equal(await claimEditorialRecovery(pool,c),c.id+':editorial-recovery-v1');
+ assert.equal(await claimEditorialRecovery(pool,c),null);
+ assert.match(checks[0],/paid_calls=1/);
+ assert.match(checks[0],/NOT b.cost_unknown/);
+ assert.match(checks[0],/EDITORIAL_UNSUPPORTED_CONTENT/);
+ assert.match(checks[0],/NOT EXISTS\(SELECT 1 FROM pasarela_ai_editorial_attempts/);
+ assert.match(checks[0],/x.cost_unknown/);
+});
