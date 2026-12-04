@@ -5,7 +5,6 @@
 const {prepareFacebookJob,createFacebookLinkAdapter}=require('./FancyFacebookDistributorV1');
 const {createFancyDistributionStore}=require('./FancyDistributionStoreV1');
 const {createFancyFacebookWorkflow}=require('./FancyFacebookWorkflowV1');
-const {stageFromReviewedFeed}=require('./FancyWebSocialStagingPreviewV1');
 const ORIGIN='https://www.fancybyroxette.com';
 const FEED=ORIGIN+'/editorial-feed.json';
 const PAGE='2645809545432358';
@@ -64,6 +63,9 @@ async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,pub
     }
     let staged;
     try{
+      // Loaded at call time to avoid a module cycle: the preview helper imports
+      // this module's policy and article-verification functions.
+      const {stageFromReviewedFeed}=require('./FancyWebSocialStagingPreviewV1');
       // Validates the public, reviewed image hash and stages independent
       // Facebook/Instagram queue jobs. Instagram stays pending review here.
       staged=await stageFromReviewedFeed({entry:e,store,fetchImpl});
@@ -76,8 +78,6 @@ async function runBridge({fetchImpl=globalThis.fetch,store=null,adapter=null,pub
     const instagramState=await store.get(staged.instagramKey);
     if(!state||!instagramState)throw new Error('Distribution job missing after staging: '+e.slug);
     const instagram={state:instagramState.state,queued:staged.instagram.inserted};
-    // Terminal Facebook jobs are diagnostic only. A newly queued Instagram job
-    // still consumes the article slot, but is never approved or sent here.
     if(['published','outcome_unknown','sending','failed'].includes(state.state)){
       results.push({slug:e.slug,state:state.state,posted:false,instagram});
       if(staged.instagram.inserted)handled++;
