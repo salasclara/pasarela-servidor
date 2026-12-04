@@ -13,9 +13,15 @@ function centralParts(date=new Date()){
   const d=Object.fromEntries(parts.filter(x=>x.type!=='literal').map(x=>[x.type,x.value]));
   return {day:d.year+'-'+d.month+'-'+d.day,hour:Number(d.hour)%24,minute:Number(d.minute)};
 }
-function shouldRun(now,lastDay){
-  const p=centralParts(now);
-  return p.hour===10&&p.minute>=15&&p.minute<20&&p.day!==lastDay;
+const SLOT_HOURS=[9,15,21];
+function scheduledSlot(date=new Date()){
+  const p=centralParts(date);
+  if(!SLOT_HOURS.includes(p.hour)||p.minute<0||p.minute>=5)return null;
+  return p.day+'T'+String(p.hour).padStart(2,'0')+':00';
+}
+function shouldRun(now,lastSlot){
+  const slot=scheduledSlot(now);
+  return Boolean(slot&&slot!==lastSlot);
 }
 async function scheduledCycle({env=process.env,fetchImpl=globalThis.fetch,PoolClass=Pool,
   tokenCheck=checkPageToken,bridge=runBridge}={}) {
@@ -32,23 +38,23 @@ async function scheduledCycle({env=process.env,fetchImpl=globalThis.fetch,PoolCl
   try{
     return await bridge({fetchImpl,store:createFancyDistributionStore(pool),
       adapter:createFacebookLinkAdapter({token:env.FANCY_BY_TOKEN,dryRun:false,fetchImpl}),
-      dryRun:false,autoSend:send,limit:5});
+      dryRun:false,autoSend:send,limit:1});
   }finally{await pool.end();}
 }
 function startScheduler({env=process.env,now=()=>new Date(),schedule=setInterval,
   cycle=scheduledCycle,logger=console}={}){
   if(env.FANCY_WEB_SOCIAL_SCHEDULER_ENABLED!=='yes')
     return {enabled:false,stop:()=>{}};
-  let lastDay=null,running=false;
+  let lastSlot=null,running=false;
   const tick=async()=>{
-    const t=now(),day=centralParts(t).day;
-    if(running||!shouldRun(t,lastDay))return;
-    lastDay=day;running=true;
-    try{const result=await cycle({env});logger.info('[Fancy Web-Social] cycle',JSON.stringify(result));}
+    const t=now(),slot=scheduledSlot(t);
+    if(running||!slot||slot===lastSlot)return;
+    lastSlot=slot;running=true;
+    try{const result=await cycle({env,slot});logger.info('[Fancy Web-Social] slot',slot,JSON.stringify(result));}
     catch(e){logger.error('[Fancy Web-Social] cycle failed:',e.message);}
     finally{running=false;}
   };
   const interval=schedule(()=>{void tick()},60*1000);
   return {enabled:true,tick,stop:()=>clearInterval(interval)};
 }
-module.exports={centralParts,shouldRun,scheduledCycle,startScheduler,CONFIRM};
+module.exports={centralParts,scheduledSlot,shouldRun,scheduledCycle,startScheduler,CONFIRM};
