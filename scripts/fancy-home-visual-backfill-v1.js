@@ -1,12 +1,15 @@
 'use strict';
 // One-shot generation of a reviewed HOME image for an already-approved Fancy article.
 // It never changes the public site, editorial feed, scheduler, Facebook or Instagram.
+const path = require('node:path');
+const RUNTIME_ROOT = process.env.FANCY_HOME_RUNTIME_ROOT || path.resolve(__dirname, '..');
+const service = name => path.join(RUNTIME_ROOT, 'src', 'services', name);
 const { Pool } = require('pg');
-const budget = require('../src/services/FancyHomeProductionBudgetV1');
-const { renderFancyHomeVisual } = require('../src/services/FancyHomeAIVisualV1');
-const { createFancyDraftReviewStore } = require('../src/services/FancyDraftReviewStoreV1');
-const { validateHomeArticle } = require('../src/services/FancyHomeViralEditorialV1');
-const { selectHomeArtDirection } = require('../src/services/FancyHomeArtDirectionV1');
+const budget = require(service('FancyHomeProductionBudgetV1'));
+const { renderFancyHomeVisual } = require(service('FancyHomeAIVisualV1'));
+const { createFancyDraftReviewStore } = require(service('FancyDraftReviewStoreV1'));
+const { validateHomeArticle } = require(service('FancyHomeViralEditorialV1'));
+const { selectHomeArtDirection } = require(service('FancyHomeArtDirectionV1'));
 
 const FEED_URL = 'https://www.fancybyroxette.com/editorial-feed.json';
 const VISUAL_BRIEFS = Object.freeze({
