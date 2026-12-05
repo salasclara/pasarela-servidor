@@ -84,7 +84,7 @@ async function claimEditorialRecovery(pool,c){
  AND NOT b.cost_unknown AND b.estimated_micros>=0 AND b.reserved_cents=$3
  AND b.estimated_micros<b.reserved_cents::bigint*10000
  AND a.provider_usage IS NOT NULL
- AND (a.validation_status='EDITORIAL_UNSUPPORTED_CONTENT' OR ($4::boolean AND a.validation_status IS NULL))
+ AND (a.validation_status IN ('EDITORIAL_UNSUPPORTED_CONTENT','EDITORIAL_HEADLINE_WORD_COUNT') OR ($4::boolean AND a.validation_status IS NULL))
  AND NOT EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 i WHERE i.day=b.id)
  AND NOT EXISTS(SELECT 1 FROM pasarela_production_budget_v1 x WHERE x.month=b.month AND (x.cost_unknown OR x.estimated_micros>x.reserved_cents::bigint*10000))
  AND (SELECT ceil(coalesce(sum(CASE WHEN x.status='SETTLED' THEN x.estimated_micros ELSE x.reserved_cents::bigint*10000 END),0)/10000.0) FROM pasarela_production_budget_v1 x WHERE x.month=b.month)+$5<=$6

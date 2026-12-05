@@ -61,15 +61,15 @@ test('reservation diagnostics identify all blocking conditions without changing 
 test('editorial recovery requires a reconciled text-only reservation and claims once',async()=>{
  const {claimEditorialRecovery}=require('../src/services/PasarelaProductionBudgetV1');
  const c=config(env,now);
- let eligible=false,claimed=false,checks=[];
+ let validationStatus=null,claimed=false,checks=[];
  const client={query:async(sql,args)=>{
- if(sql.startsWith('SELECT b.id')){checks.push(sql);return {rowCount:eligible?1:0};}
+ if(sql.startsWith('SELECT b.id')){checks.push(sql);return {rowCount:validationStatus&&sql.includes(validationStatus)?1:0};}
  if(sql.startsWith('INSERT INTO pasarela_dynamic_attempts')){if(claimed)return {rowCount:0};claimed=true;return {rowCount:1};}
  return {};
  },release(){}};
  const pool={connect:async()=>client};
  assert.equal(await claimEditorialRecovery(pool,c),null);
- eligible=true;
+ validationStatus='EDITORIAL_HEADLINE_WORD_COUNT';
  assert.equal(await claimEditorialRecovery(pool,c),c.id+':editorial-recovery-v1');
  assert.equal(await claimEditorialRecovery(pool,c),null);
  assert.match(checks[0],/paid_calls=1/);
