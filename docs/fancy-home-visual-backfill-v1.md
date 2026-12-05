@@ -1,54 +1,39 @@
 # Fancy HOME visual backfill (manual, one article)
 
-This runner prepares one already-reviewed HOME article's missing image for private editorial review. It reuses Fancy's visual generator, PostgreSQL budget ledger, and private review branch.
+This one-shot runner prepares the missing image for the already-reviewed HOME article `organizar-cajones-cocina-sin-comprar`.
 
-## Scope and safeguards
+## Safeguards
 
-- The only eligible slug is `organizar-cajones-cocina-sin-comprar`.
-- Revalidates the canonical Fancy feed: published HOME article, reviewer and approval timestamp, canonical URL, and no visual.
-- Checks the dedicated private review branch has no existing draft or image paths before reserving spend.
-- Reserves against Fancy's own monthly ledger before any paid model request.
-- Uses the existing image generator and HOME visual evaluator. A rejected or uncertain result is not staged for review.
-- A passing image is saved only to the private `fancy-editorial-drafts` branch. It remains an unapproved draft with `distributionApproved: false`.
-- Does not update the public site/feed, publish the article, schedule social content, or call Facebook/Instagram.
-- The generator records a one-attempt-per-slug row. If a request fails or its cost is uncertain, stop and inspect the ledger; never delete the row or rerun the slug.
+- Revalidates the production editorial feed, article approval metadata, canonical URL and absence of an image.
+- Reserves against Fancy's separate PostgreSQL budget ledger before paid model calls.
+- USD 20 is the monthly hard cap; USD 3 is the reserve for this one package, not a final cost estimate.
+- A passing image is saved only to Fancy's private `fancy-editorial-drafts` branch with `distributionApproved: false`.
+- Does not change the public website/feed, Facebook, Instagram, scheduler, or persistent Railway variables.
+- The runner allows one attempt per article slug. Stop after any timeout, error, rejection or uncertain cost; do not delete attempt/budget rows or retry.
+- The temporary JS runner exists only under `/tmp` in the Railway container and is removed when the command exits.
 
-## Budget
+## Required credentials
 
-The hard monthly cap is USD 20. The package reserves USD 3 before generation; this is a safety reserve, not the final cost. Before running, reconcile any Fancy HOME spend earlier in December that is not already in the Fancy ledger. Pass that unledgered amount in cents as `-OpeningCents`. Do not assume zero. The ledger blocks duplicate reservations, uncertain spend, and a reservation that would cross the cap.
+The running `pasarela-servidor` service already exposes its database connection and model keys internally. The runner uses its existing `TIKTOK_MCP_DATABASE_URL`, or falls back to `DATABASE_URL` from inside Railway's private network. It asks interactively for a GitHub fine-grained token if no review token is already present. Create that token with access to only `salasclara/fancy-by-roxette-web` and **Contents: Read and write**. Enter it only at the hidden prompt; never paste it in ChatGPT, a command, or a log.
 
-The PowerShell wrapper sets the flags below only for this one command. It does not change Railway variables or trigger a deploy/scheduler:
+## Windows PowerShell
 
-```text
-FANCY_HOME_VISUAL_BACKFILL_ENABLED=yes
-FANCY_HOME_AI_VISUAL_ENABLED=yes
-FANCY_HOME_SAVE_REVIEW=yes
-FANCY_HOME_PRODUCTION_BUDGET_ENABLED=yes
-FANCY_HOME_BUDGET_MONTH=2026-12
-FANCY_HOME_MONTHLY_BUDGET_CENTS=2000
-FANCY_HOME_PACKAGE_RESERVE_CENTS=300
-FANCY_HOME_MONTH_OPENING_CENTS=<reconciled unledgered Fancy HOME spend, in cents>
-FANCY_HOME_VISUAL_SLUG=organizar-cajones-cocina-sin-comprar
-```
-
-The Railway production service must already contain Fancy's existing `TIKTOK_MCP_DATABASE_URL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, and `FANCY_EDITORIAL_GITHUB_TOKEN`. The Railway CLI must be authenticated as an authorized operator. Do not print or paste secret values. The review token needs only the repository access required to write the private review branch.
-
-## Windows PowerShell: isolated checkout and one-shot run
-
-Use a new folder so existing local edits are untouched:
+The local folder must be the isolated clone, not the working Pasarela folder:
 
 ```powershell
-git clone --branch fancy-home-visual-backfill-v1 https://github.com/salasclara/pasarela-servidor.git "$HOME\PasarelaServidor-fancy-visual-backfill"
 Set-Location "$HOME\PasarelaServidor-fancy-visual-backfill"
+git pull --ff-only origin fancy-home-visual-backfill-v1
 npm ci
 ```
 
-After reconciling the opening amount, run the wrapper with the exact cents. This pulls the existing Railway production service variables into a local one-shot process; it does not deploy code or change the service configuration:
+Reconcile any unledgered Fancy HOME spend in December and enter that amount as cents in `-OpeningCents`. Use zero only if you have confirmed there was no such spend.
+
+Run the wrapper. It sends the script to the current Railway container over SSH, connects to PostgreSQL from inside Railway, prompts for the GitHub token without echoing it, then removes the temporary runner. It does not deploy or restart the service:
 
 ```powershell
-railway run --project 4b1788ef-2d35-4a5e-9c66-62f51abfbedd --environment df88c3b5-3367-449c-afd4-eccd404c0e9b --service 99663857-b75e-4cc9-b9aa-1932805e763b powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fancy-home-visual-backfill-v1.ps1 -OpeningCents <CENTAVOS_RECONCILIADOS>
+.\scripts\fancy-home-visual-backfill-v1.ps1 -OpeningCents <CENTAVOS_RECONCILIADOS>
 ```
 
-Replace `<CENTAVOS_RECONCILIADOS>` with a number such as `0` only if reconciliation confirms no unledgered December Fancy HOME spend. Never include credential values in the command.
+Railway CLI must already be authenticated and have SSH access. The wrapper targets project `powerful-stillness`, environment `production`, service `pasarela-servidor`. Do not use `railway run` for this task: the database hostname is private and does not resolve from the local computer.
 
-Expected success: `STAGED_FOR_PRIVATE_REVIEW`, a private review path, visual and match scores, `published: false`, and `socialSent: false`. On any error or uncertain result, stop; inspect the Fancy budget and visual-attempt records before doing anything else.
+Expected success is `STAGED_FOR_PRIVATE_REVIEW`, with a private review path and visual/match scores; output must show `published: false` and `socialSent: false`. If SSH fails or the result is uncertain, stop. No generation has been attempted by this preparation.
