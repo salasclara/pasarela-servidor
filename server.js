@@ -1238,7 +1238,9 @@ async function generarCoverFe(branding, afirmacion, hero, versiculo, referencia)
 //                    AMAZON_CREATORS_CREDENTIAL_VERSION, AMAZON_TAG
 // NO publicar — solo obtener producto real y loggear
 
+let clienteAmazonFancy;
 function crearClienteAmazonFancy() {
+  if (clienteAmazonFancy) return clienteAmazonFancy;
   const credentialId      = process.env.AMAZON_CREATORS_CREDENTIAL_ID;
   const credentialSecret  = process.env.AMAZON_CREATORS_CREDENTIAL_SECRET;
   const credentialVersion = process.env.AMAZON_CREATORS_CREDENTIAL_VERSION;
@@ -1252,7 +1254,9 @@ function crearClienteAmazonFancy() {
   apiClient.credentialId = credentialId;
   apiClient.credentialSecret = credentialSecret;
   apiClient.version = credentialVersion;
-  return new DefaultApi(apiClient);
+  apiClient.timeout = 10_000;
+  clienteAmazonFancy = new DefaultApi(apiClient);
+  return clienteAmazonFancy;
 }
 
 function normalizarProductoAmazonFancy(item) {
@@ -1275,6 +1279,7 @@ function normalizarProductoAmazonFancy(item) {
     priceAmount: money && Number.isFinite(Number(money.amount)) ? Number(money.amount) : null,
     currency: money && money.currency || null,
     availability: availability && (availability.message || availability.type) || null,
+    availabilityType: availability && availability.type || null,
     rating: reviews && reviews.starRating && Number.isFinite(Number(reviews.starRating.value))
       ? Number(reviews.starRating.value) : null,
     reviewCount: reviews && Number.isInteger(Number(reviews.count)) ? Number(reviews.count) : null,
@@ -1282,13 +1287,13 @@ function normalizarProductoAmazonFancy(item) {
   };
 }
 
-async function buscarProductosAmazonFancy(searchTerm, itemCount = 5) {
+async function buscarProductosAmazonFancy(searchTerm, itemCount = 5, { homeAffiliate = false } = {}) {
   const partnerTag = process.env.AMAZON_TAG || 'clarasala0a-20';
   const { SearchItemsRequestContent } = require('@amzn/creatorsapi-nodejs-sdk');
   const api = crearClienteAmazonFancy();
   const req = new SearchItemsRequestContent(partnerTag);
   req.keywords = searchTerm;
-  req.searchIndex = 'All';
+  req.searchIndex = homeAffiliate ? 'HomeAndKitchen' : 'All';
   req.itemCount = Math.max(1, Math.min(Number(itemCount) || 5, 10));
   req.resources = [
     'images.primary.large',
@@ -1299,6 +1304,9 @@ async function buscarProductosAmazonFancy(searchTerm, itemCount = 5) {
     'customerReviews.count',
     'customerReviews.starRating'
   ];
+  if (homeAffiliate) {
+    req.resources = ['images.primary.large', 'images.primary.medium', 'itemInfo.title', 'offersV2.listings.availability'];
+  }
 
   const response = await api.searchItems('www.amazon.com', req);
   const items = response && response.searchResult && response.searchResult.items;
@@ -1349,8 +1357,6 @@ function validarProductoCatalogoFancy(producto, metadata = {}) {
   return { asin, title, detailUrl, category, status };
 }
 
-// Preparado para la fase de importación. No se llama desde el scheduler ni
-// desde ninguna ruta pública mientras Creators API no esté habilitada.
 async function guardarProductoCatalogoFancy(producto, metadata = {}) {
   const validado = validarProductoCatalogoFancy(producto, metadata);
   const priceAmount = metadata.priceAmount == null ? null : Number(metadata.priceAmount);
@@ -1359,7 +1365,7 @@ async function guardarProductoCatalogoFancy(producto, metadata = {}) {
   const commissionRate = metadata.commissionRate == null ? null : Number(metadata.commissionRate);
   const commissionEstimate = metadata.commissionEstimate == null ? null : Number(metadata.commissionEstimate);
 
-  const result = await pool.query(`
+  const result = await (metadata.db || pool).query(`
     INSERT INTO fancy_product_catalog (
       asin, title, category, detail_url, image_url,
       price_display, price_amount, currency, rating, review_count,
@@ -1389,6 +1395,9 @@ async function guardarProductoCatalogoFancy(producto, metadata = {}) {
       price_fetched_at = EXCLUDED.price_fetched_at,
       last_verified_at = NOW(),
       updated_at = NOW()
+    WHERE NOT $17::boolean OR (
+      fancy_product_catalog.category = 'HOME' AND fancy_product_catalog.source_keyword LIKE 'fancy-home-web:%'
+    )
     RETURNING id, asin, category, status, created_at, updated_at
   `, [
     validado.asin,
@@ -1406,7 +1415,8 @@ async function guardarProductoCatalogoFancy(producto, metadata = {}) {
     Number.isFinite(commissionEstimate) ? commissionEstimate : null,
     metadata.sourceKeyword || null,
     validado.status,
-    producto.price ? new Date() : null
+    producto.price ? new Date() : null,
+    metadata.homeAffiliate === true
   ]);
 
   return result.rows[0];
@@ -1519,6 +1529,16 @@ async function importarVistaPreviaCatalogoFancy(preview) {
   }
   return imported;
 }
+
+const { createHomeAffiliates } = require('./src/services/FancyHomeAffiliates');
+const fancyHomeAffiliates = process.env.FANCY_HOME_AFFILIATES_ENABLED === 'yes'
+  ? createHomeAffiliates({
+      pool,
+      search: (keyword, limit) => buscarProductosAmazonFancy(keyword, limit, { homeAffiliate: true }),
+      save: guardarProductoCatalogoFancy,
+      tag: process.env.AMAZON_TAG
+    })
+  : null;
 
 async function generarCoverFancy(branding, titular, subtitulo, imagenBuffer) {
   const canvas = createCanvas(1080, 1080);
@@ -3838,6 +3858,17 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'OPTIONS') { res.writeHead(200); res.end(); return; }
 
+  const fancyHomeProductRoute = req.method === 'GET' && /^\/fancy\/home\/products\/([a-z0-9-]+)$/.exec(req.url);
+  if (fancyHomeProductRoute) {
+    if (fancyHomeAffiliates) {
+      await fancyHomeAffiliates.respond(req, res, fancyHomeProductRoute[1]);
+    } else {
+      res.writeHead(200, { 'Cache-Control': 'private, no-store', 'Content-Type': 'application/json' });
+      res.end('{"products":[]}');
+    }
+    return;
+  }
+
   // GET /noticias
   if (req.method === 'GET' && req.url === '/noticias') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -5198,7 +5229,7 @@ INSTRUCCIONES:
 
   // Vista previa de solo lectura: consulta Amazon y devuelve candidatos, pero
   // nunca guarda productos ni publica contenido.
-  if (req.method === 'GET' && req.url === '/test-fancy-catalog-preview') {
+  if (!fancyHomeAffiliates && req.method === 'GET' && req.url === '/test-fancy-catalog-preview') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     try {
       const preview = await prepararVistaPreviaCatalogoFancy();
@@ -5219,7 +5250,7 @@ INSTRUCCIONES:
     return;
   }
 
-  if (req.method === 'GET' && req.url === '/test-amazon-fancy') {
+  if (!fancyHomeAffiliates && req.method === 'GET' && req.url === '/test-amazon-fancy') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ mensaje: 'Consultando Amazon Creators API — ver logs Railway para resultado' }));
     (async () => {
@@ -5665,4 +5696,9 @@ if (process.env.FANCY_WEB_FIRST_MODE !== 'yes' && process.env.FANCY_WEB_SOCIAL_S
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`[Servidor] Corriendo en puerto ${PORT}`);
+  if (fancyHomeAffiliates) {
+    void fancyCatalogReady.then(ready => {
+      if (ready) return fancyHomeAffiliates.start();
+    }).catch(() => console.error('[Fancy HOME] Affiliate setup unavailable'));
+  }
 });

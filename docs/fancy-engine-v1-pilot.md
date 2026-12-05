@@ -13,6 +13,15 @@
 ## Piloto
 Reseña de cocina: `https://www.fancybyroxette.com/home/ordenar-cocina-pequena/`.
 
+## Selección afiliada automática de HOME
+
+- El proceso independiente de Fancy lee el feed público y confirma título y URL canónica en la página desplegada. Requiere estado publicado, responsable y fecha de aprobación web. Los campos de redes no intervienen.
+- La frase de búsqueda se toma de reglas de tema sobre el titular, el resumen y el contenido. Se aceptan hasta tres resultados en el orden de Amazon que coincidan con todos los términos requeridos, estén en stock y tengan imagen oficial y enlace al ASIN con la etiqueta de Fancy. Se deduplica por ASIN y título normalizado.
+- El catálogo existente guarda los datos comerciales mínimos. La tabla de asociaciones conserva el orden de los ASIN por artículo. Cada artículo puede buscar de nuevo después de seis horas. Hay un máximo de tres búsquedas por ciclo de diez minutos y un bloqueo de PostgreSQL para evitar ciclos concurrentes. Una denegación vacía las asociaciones visibles y aplica una pausa global de una hora.
+- Los datos vencen a las 20 horas y la limpieza retira las filas caducadas que pertenecen al flujo. El navegador elimina las tarjetas vencidas y no cachea la respuesta. Antes de activar, verificar que la limpieza se ejecuta dentro de las 24 horas incluso durante interrupciones del servicio. El contenido almacenado no incluye imágenes binarias, precios, disponibilidad pública, ratings ni reseñas.
+- El proceso requiere `FANCY_HOME_AFFILIATES_ENABLED=yes` de forma explícita, además de `AMAZON_CREATORS_CREDENTIAL_ID`, `AMAZON_CREATORS_CREDENTIAL_SECRET`, `AMAZON_CREATORS_CREDENTIAL_VERSION`, `AMAZON_TAG` y la conexión existente del catálogo (`PASARELA_PG`). Los diagnósticos de Fancy que consumen búsquedas se desactivan mientras funciona el proceso automático. La ruta pública devuelve el catálogo vigente exclusivamente a la web de Fancy y nunca consulta Amazon.
+- Activar solo después de una búsqueda real exitosa de Creators API, verificación de permisos y revisión de la limpieza. Para cocina pequeña, primero registrar la aprobación web en el feed si aún falta. Sin productos verificables aparece la guía editorial.
+
 ## Contratos
 1. normalizeDraft valida categoría, slug, titular, resumen, introducción y secciones.
 2. approveDraft exige firma de revisión editorial, revisión de productos, licencias de imágenes y divulgación de afiliados.

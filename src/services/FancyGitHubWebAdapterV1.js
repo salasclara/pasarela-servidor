@@ -40,9 +40,13 @@ function renderArticle(article) {
     '<header class="header"><a class="brand" href="../../index.html">FANCY <small>BY ROXETTE</small></a></header>'+
     '<main class="story"><div class="label">HOME · FANCY JOURNAL</div><h1>'+esc(a.title)+'</h1>'+
     '<p class="intro">'+esc(a.summary)+'</p>'+visualHtml+'<p>'+esc(a.intro)+'</p>'+content+
-    '<aside class="disclosure">Contenido editorial revisado. Este artículo no contiene enlaces de compra. Los productos comerciales requieren verificación y divulgación independiente.</aside>'+
+    '<section class="home-affiliates" data-home-affiliates="'+esc(a.slug)+'" hidden aria-labelledby="home-affiliate-title">'+
+    '<h2 id="home-affiliate-title">Selección de productos en Amazon</h2>'+
+    '<p class="disclosure">Como Asociado de Amazon, gano comisiones por compras que califican. Los enlaces de esta selección son remunerados.</p>'+
+    '<div class="home-affiliate-grid"></div></section>'+
     '<a class="back" href="../../index.html">← Volver a HOME</a></main>'+
-    '<footer><b>FANCY BY ROXETTE</b><p><a href="../../privacidad/">Privacidad</a> · <a href="../../afiliados/">Afiliados</a> · <a href="../../contacto/">Contacto</a></p></footer></body></html>';
+    '<footer><b>FANCY BY ROXETTE</b><p><a href="../../privacidad/">Privacidad</a> · <a href="../../afiliados/">Afiliados</a> · <a href="../../contacto/">Contacto</a></p></footer>'+
+    '<script src="/home-affiliates.js" defer></script></body></html>';
   return { html, path:'home/'+a.slug+'/index.html', url,
     hash:crypto.createHash('sha256').update(html).digest('hex') };
 }
