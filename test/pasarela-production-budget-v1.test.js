@@ -14,7 +14,8 @@ test('prepares before each Dallas slot, not after cutoff, including summer',()=>
 });
 test('reserve package before spending; budget and daily limits cannot be bypassed',async()=>{
  const c=config(env,now);
- for(const [q,expected] of [[{total:1880,daily:4,same:0},true],[{total:1881,daily:0,same:0},false],[{total:0,daily:5,same:0},false],[{total:0,daily:0,same:1},false],[{total:0,daily:0,same:0,packages:155},false],[{total:0,daily:0,same:0,exceptions:1},false]]){
+ assert.equal(c.budget,1500);
+ for(const [q,expected] of [[{total:1380,daily:4,same:0},true],[{total:1381,daily:0,same:0},false],[{total:0,daily:5,same:0},false],[{total:0,daily:0,same:1},false],[{total:0,daily:0,same:0,packages:155},false],[{total:0,daily:0,same:0,exceptions:1},false]]){
  let writes=0,released=false;
  const client={query:async(sql)=>{if(sql.startsWith('SELECT ceil(coalesce'))return {rows:[q]};if(sql.startsWith('INSERT')){writes++;return {rowCount:1};}return {};},release:()=>{released=true;}};
  const pool={query:async()=>({}),connect:async()=>client};
@@ -76,4 +77,20 @@ test('editorial recovery requires a reconciled text-only reservation and claims 
  assert.match(checks[0],/EDITORIAL_UNSUPPORTED_CONTENT/);
  assert.match(checks[0],/NOT EXISTS\(SELECT 1 FROM pasarela_ai_editorial_attempts/);
  assert.match(checks[0],/x.cost_unknown/);
+});
+
+test('private V3 samples have their own daily allowance and share the monthly budget',async()=>{
+ const c={...config(env,now),id:'VISUAL-V3-FINAL:maquillaje'};
+ const {reservationBlockReasons}=require('../src/services/PasarelaProductionBudgetV1');
+ assert.deepEqual(reservationBlockReasons({daily:3,total:1381},c),['DAILY_PACKAGE_LIMIT','MONTHLY_BUDGET_LIMIT']);
+ const client={query:async(sql,args)=>{
+  if(sql.startsWith('SELECT ceil(coalesce')){
+   assert.match(sql,/split_part\(id,':',1\)=split_part\(\$3,':',1\)/);
+   assert.match(sql,/id NOT LIKE 'VISUAL-V3-FINAL:%'/);
+   assert.equal(args[3],true);
+   return {rows:[{daily:2,total:1380}]};
+  }
+  return {rowCount:1};
+ },release:()=>{}};
+ assert.ok(await reservePackage({query:async()=>({}),connect:async()=>client},c));
 });

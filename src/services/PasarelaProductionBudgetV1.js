@@ -2,8 +2,11 @@
 // Reserved package allowance, not a provider-enforced invoice cap. Count rejected/uncertain attempts.
 const {estimateMicros}=require('./PasarelaUsageCostV1');
 const SLOTS=[9,12,15,18,21];
+function localDateParts(now){
+ return Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
+}
 function preparationSlot(now=new Date()){
- const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now).map(x=>[x.type,x.value]));
+ const p=localDateParts(now);
  const minute=Number(p.hour)*60+Number(p.minute),hour=SLOTS.find(h=>minute>=h*60-90&&minute<h*60);
  if(!hour)return null;
  const day=p.year+'-'+p.month+'-'+p.day;
@@ -11,11 +14,21 @@ function preparationSlot(now=new Date()){
 }
 function config(env=process.env,now=new Date()){
  if(env.PASARELA_PRODUCTION_ENABLED!=='yes')return null;
+ const slot=preparationSlot(now),limits=monthlyLimits(env,now);
+ return slot&&limits?{...slot,...limits}:null;
+}
+function monthlyLimits(env,now){
+ const p=localDateParts(now),day=p.year+'-'+p.month+'-'+p.day,month=day.slice(0,7);
  const maxPackages=Number(env.PASARELA_PRODUCTION_MAX_PACKAGES??'1');
- if(!Number.isSafeInteger(maxPackages)||maxPackages<1||maxPackages>155)return null;
- const slot=preparationSlot(now),budget=Number(env.PASARELA_API_MONTHLY_BUDGET_CENTS),reserve=Number(env.PASARELA_PACKAGE_RESERVE_CENTS),opening=Number(env.PASARELA_API_MONTH_OPENING_CENTS);
- if(!slot||!Number.isSafeInteger(budget)||budget<1||budget>2000||!Number.isSafeInteger(reserve)||reserve<1||reserve>budget||!Number.isSafeInteger(opening)||opening<0||opening>budget||env.PASARELA_API_BUDGET_MONTH!==slot.month||env.PASARELA_API_MONTH_OPENING_CENTS===undefined)return null;
- return {...slot,budget,reserve,opening,maxPackages};
+ const configuredBudget=Number(env.PASARELA_API_MONTHLY_BUDGET_CENTS);
+ const reserve=Number(env.PASARELA_PACKAGE_RESERVE_CENTS),opening=Number(env.PASARELA_API_MONTH_OPENING_CENTS);
+ if(!Number.isSafeInteger(configuredBudget)||configuredBudget<1||configuredBudget>2000||
+ !Number.isSafeInteger(maxPackages)||maxPackages<1||maxPackages>155||
+ env.PASARELA_API_BUDGET_MONTH!==month||env.PASARELA_API_MONTH_OPENING_CENTS===undefined)return null;
+ // Keep $5 of the $20 monthly target available for the Railway Hobby plan.
+ const budget=Math.min(configuredBudget,1500);
+ if(!Number.isSafeInteger(reserve)||reserve<1||reserve>budget||!Number.isSafeInteger(opening)||opening<0||opening>budget)return null;
+ return {day,month,budget,reserve,opening,maxPackages};
 }
 async function init(pool){
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_production_budget_v1 (id text PRIMARY KEY, day text NOT NULL, month text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'RESERVED')");
@@ -26,10 +39,11 @@ async function init(pool){
 async function settleCompleted(client,month){
  await client.query("UPDATE pasarela_production_budget_v1 b SET status='SETTLED' WHERE b.month=$1 AND b.status IN ('RESERVED','IMAGE_CLAIMED') AND NOT b.cost_unknown AND b.estimated_micros<=b.reserved_cents::bigint*10000 AND (EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 a WHERE a.day=b.id AND a.status IN ('AI_EDITORIAL_APPROVED','AI_EDITORIAL_REJECTED')) OR b.created_at<now()-interval '3 hours')",[month]);
 }
+const isVisualSample=id=>/^VISUAL-V3(?:-FINAL)?:/.test(id);
 function reservationBlockReasons(q,c){
  const reasons=[];
  if(q.same)reasons.push('SLOT_ALREADY_RESERVED');
- if(q.daily>=5)reasons.push('DAILY_PACKAGE_LIMIT');
+ if(q.daily>=(isVisualSample(c.id)?3:5))reasons.push('DAILY_PACKAGE_LIMIT');
  if(q.packages>=c.maxPackages)reasons.push('MONTHLY_PACKAGE_LIMIT');
  if(q.exceptions>0)reasons.push('UNRECONCILED_OR_OVER_RESERVE_COST');
  if(q.total+c.opening+c.reserve>c.budget)reasons.push('MONTHLY_BUDGET_LIMIT');
@@ -44,7 +58,7 @@ async function reservePackage(pool,c){
  await client.query('BEGIN');
  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))",['pasarela-budget:'+c.month]);
  await settleCompleted(client,c.month);
- const q=(await client.query("SELECT ceil(coalesce(sum(CASE WHEN status='SETTLED' THEN estimated_micros ELSE reserved_cents::bigint*10000 END),0)/10000.0)::int AS total,count(*) FILTER(WHERE day=$2)::int AS daily,count(*) FILTER(WHERE id=$3)::int AS same,count(*)::int AS packages,count(*) FILTER(WHERE cost_unknown OR estimated_micros>reserved_cents::bigint*10000)::int AS exceptions FROM pasarela_production_budget_v1 WHERE month=$1",[c.month,c.day,c.id])).rows[0];
+ const q=(await client.query("SELECT ceil(coalesce(sum(CASE WHEN status='SETTLED' THEN estimated_micros ELSE reserved_cents::bigint*10000 END),0)/10000.0)::int AS total,count(*) FILTER(WHERE day=$2 AND (CASE WHEN $4::boolean THEN split_part(id,':',1)=split_part($3,':',1) ELSE id NOT LIKE 'VISUAL-V3:%' AND id NOT LIKE 'VISUAL-V3-FINAL:%' END))::int AS daily,count(*) FILTER(WHERE id=$3)::int AS same,count(*)::int AS packages,count(*) FILTER(WHERE cost_unknown OR estimated_micros>reserved_cents::bigint*10000)::int AS exceptions FROM pasarela_production_budget_v1 WHERE month=$1",[c.month,c.day,c.id,isVisualSample(c.id)])).rows[0];
  const reasons=reservationBlockReasons(q,c);
  if(reasons.length){
  console.log(JSON.stringify({status:'PRODUCTION_RESERVATION_BLOCKED',slot:c.id,reasons,committedCents:q.total,openingCents:c.opening,reserveCents:c.reserve,budgetCents:c.budget,dailyPackages:q.daily,monthlyPackages:q.packages,maxPackages:c.maxPackages,unreconciledCount:q.exceptions}));
@@ -98,4 +112,4 @@ async function finishPaid(pool,id,provider,usage){
  const q=await pool.query("UPDATE pasarela_production_budget_v1 SET estimated_micros=estimated_micros+$2,cost_unknown=false WHERE id=$1 AND cost_unknown=true RETURNING (estimated_micros<=reserved_cents::bigint*10000) AS within_reserve",[id,micros]);
  return q.rows?.[0]?.within_reserve===true;
 }
-module.exports={preparationSlot,config,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted,reservationBlockReasons,claimEditorialRecovery};
+module.exports={preparationSlot,config,monthlyLimits,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted,reservationBlockReasons,claimEditorialRecovery};

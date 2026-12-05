@@ -29,7 +29,16 @@ test('live editorial reservation cannot be consumed by private tests',()=>{
 });
 
 test('valid editorial directions survive validation and unknown directions are rejected',()=>{
- const raw={headline:'Una combinación versátil',context:'Coordina prendas con accesorios de tonos neutros.',question:'¿Cuál prefieres?',imageQuery:'navy jacket and skirt',artStyle:'FLAT_LAY_EDITORIAL'};
+ const raw={headline:'Una combinación versátil para cada día',context:'Coordina prendas con accesorios de tonos neutros.',question:'¿Cuál prefieres?',imageQuery:'navy jacket and skirt',artStyle:'FLAT_LAY_EDITORIAL'};
  assert.equal(validate(raw,{theme:'outfit'}).artStyle,'FLAT_LAY_EDITORIAL');
  assert.throws(()=>validate({...raw,artStyle:'UNKNOWN'},{theme:'outfit'}),/EDITORIAL_INVALID_ART_STYLE/);
+});
+
+test('new editorial headlines require five to nine words',()=>{
+ const raw={headline:'¿Cómo darle luz a tu mirada?',context:'Un toque de luz realza el maquillaje.',question:'¿Qué acabado prefieres?',imageQuery:'fresh makeup portrait'};
+ for(const headline of ['Luz para tu mirada','Una mirada con destellos suaves','Cómo llevar destellos suaves en la mirada para salir hoy']){
+  if(headline==='Una mirada con destellos suaves')assert.equal(validate({...raw,headline},{theme:'beauty'}).headline,headline);
+  else assert.throws(()=>validate({...raw,headline},{theme:'beauty'}),/EDITORIAL_HEADLINE_WORD_COUNT/);
+ }
+ assert.equal(validate(raw,{theme:'beauty'}).headline,raw.headline);
 });
