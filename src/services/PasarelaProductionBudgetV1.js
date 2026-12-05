@@ -34,10 +34,10 @@ async function init(pool){
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_production_budget_v1 (id text PRIMARY KEY, day text NOT NULL, month text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'RESERVED')");
  await pool.query('ALTER TABLE pasarela_production_budget_v1 ADD COLUMN IF NOT EXISTS estimated_micros bigint NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cost_unknown boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS paid_calls integer NOT NULL DEFAULT 0');
 }
-// Finalize only terminal image attempts or packages abandoned for over three hours.
+// Finalize terminal image attempts, reconciled terminal text recoveries, or abandoned packages.
 // Uncertain or over-reserve charges stay blocked. SETTLED never permits another paid call.
 async function settleCompleted(client,month){
- await client.query("UPDATE pasarela_production_budget_v1 b SET status='SETTLED' WHERE b.month=$1 AND b.status IN ('RESERVED','IMAGE_CLAIMED') AND NOT b.cost_unknown AND b.estimated_micros<=b.reserved_cents::bigint*10000 AND (EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 a WHERE a.day=b.id AND a.status IN ('AI_EDITORIAL_APPROVED','AI_EDITORIAL_REJECTED')) OR b.created_at<now()-interval '3 hours')",[month]);
+ await client.query("UPDATE pasarela_production_budget_v1 b SET status='SETTLED' WHERE b.month=$1 AND b.status IN ('RESERVED','IMAGE_CLAIMED') AND NOT b.cost_unknown AND b.estimated_micros<=b.reserved_cents::bigint*10000 AND (EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 a WHERE a.day=b.id AND a.status IN ('AI_EDITORIAL_APPROVED','AI_EDITORIAL_REJECTED')) OR (b.status='RESERVED' AND b.paid_calls=2 AND EXISTS(SELECT 1 FROM pasarela_dynamic_attempts_v2 t WHERE t.id=b.id||':editorial-recovery-v1' AND t.validation_status IS NOT NULL AND t.validation_status<>'EDITORIAL_PREFLIGHT_APPROVED')) OR b.created_at<now()-interval '3 hours')",[month]);
 }
 const isVisualSample=id=>/^VISUAL-V3(?:-FINAL)?:/.test(id);
 function reservationBlockReasons(q,c){
@@ -53,6 +53,8 @@ async function reservePackage(pool,c){
  if(!c)return false;
  await init(pool);
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY,status text NOT NULL,created_at timestamptz DEFAULT now())");
+ await pool.query("CREATE TABLE IF NOT EXISTS pasarela_dynamic_attempts_v2 (id text PRIMARY KEY, created_at timestamptz DEFAULT now())");
+ await pool.query("ALTER TABLE pasarela_dynamic_attempts_v2 ADD COLUMN IF NOT EXISTS validation_status text");
  const client=await pool.connect();
  try{
  await client.query('BEGIN');
@@ -84,7 +86,10 @@ async function claimEditorialRecovery(pool,c){
  AND NOT b.cost_unknown AND b.estimated_micros>=0 AND b.reserved_cents=$3
  AND b.estimated_micros<b.reserved_cents::bigint*10000
  AND a.provider_usage IS NOT NULL
- AND (a.validation_status IN ('EDITORIAL_UNSUPPORTED_CONTENT','EDITORIAL_HEADLINE_WORD_COUNT') OR ($4::boolean AND a.validation_status IS NULL))
+ AND (a.validation_status IN ('EDITORIAL_PREFLIGHT_REQUIRED','EDITORIAL_UNSUPPORTED_CONTENT','EDITORIAL_HEADLINE_WORD_COUNT',
+  'EDITORIAL_HEADLINE_LANGUAGE','EDITORIAL_FAMILY_ANGLE','EDITORIAL_UNSUPPORTED_BEAUTY_CLAIM','EDITORIAL_TOPIC_NOT_SUITABLE',
+  'EDITORIAL_TRUNCATED','EDITORIAL_MISSING_STRUCTURED_OUTPUT','EDITORIAL_MISSING_FIELDS','EDITORIAL_FIELD_TOO_LONG',
+  'EDITORIAL_CANDIDATE_INVALID','EDITORIAL_INVALID_ART_STYLE','EDITORIAL_QUESTION_INVALID') OR ($4::boolean AND a.validation_status IS NULL))
  AND NOT EXISTS(SELECT 1 FROM pasarela_ai_editorial_attempts_v1 i WHERE i.day=b.id)
  AND NOT EXISTS(SELECT 1 FROM pasarela_production_budget_v1 x WHERE x.month=b.month AND (x.cost_unknown OR x.estimated_micros>x.reserved_cents::bigint*10000))
  AND (SELECT ceil(coalesce(sum(CASE WHEN x.status='SETTLED' THEN x.estimated_micros ELSE x.reserved_cents::bigint*10000 END),0)/10000.0) FROM pasarela_production_budget_v1 x WHERE x.month=b.month)+$5<=$6
@@ -103,7 +108,7 @@ async function claimImage(pool,id){
 }
 // Mark a paid call before dispatch. An interrupted response is never treated as free.
 async function beginPaid(pool,id){
- const q=await pool.query("UPDATE pasarela_production_budget_v1 SET cost_unknown=true,paid_calls=paid_calls+1 WHERE id=$1 AND status IN ('RESERVED','IMAGE_CLAIMED') AND cost_unknown=false AND paid_calls<4 AND estimated_micros<reserved_cents::bigint*10000 RETURNING id",[id]);
+ const q=await pool.query("UPDATE pasarela_production_budget_v1 SET cost_unknown=true,paid_calls=paid_calls+1 WHERE id=$1 AND status IN ('RESERVED','IMAGE_CLAIMED') AND cost_unknown=false AND paid_calls<CASE WHEN status='IMAGE_CLAIMED' AND estimated_micros<100000 THEN 5 ELSE 4 END AND estimated_micros<reserved_cents::bigint*10000 RETURNING id",[id]);
  return !!q.rowCount;
 }
 async function finishPaid(pool,id,provider,usage){

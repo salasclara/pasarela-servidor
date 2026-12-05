@@ -12,8 +12,8 @@ async function priorLiveRejected(pool){
  return result.rows?.[0]?.status==='AI_EDITORIAL_REJECTED';
 }
 function imageAttemptKey(env=process.env){return env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?LIVE_PILOT_KEY:'PILOT-1';}
-async function imageAttemptAvailable(pool,env=process.env){
- if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)return false;
+async function imageAttemptAvailable(pool,env=process.env,privatePreparation=false){
+ if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||(env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'&&!privatePreparation)||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY)return false;
  if(env.PASARELA_PRODUCTION_ENABLED==='yes')return !!budget.config(env);
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
  return await priorLiveRejected(pool)&&!(await pool.query('SELECT day FROM pasarela_ai_editorial_attempts_v1 WHERE day=$1',[imageAttemptKey(env)])).rowCount;
@@ -26,6 +26,12 @@ function artBrief(draft){
  return [
   'Original photograph for Pasarela Studio Internacional, art direction '+direction.id+'.',
   direction.generate,
+  ...(draft.editorialVisualRequirement?['Mandatory Pasarela composition, overriding the style and subject description if they conflict: '+({
+   FAMILY_INTERACTION:'Show family members visibly interacting in the specific activity, with age-appropriate styling.',
+   PEOPLE_IN_USE:'Show a fictional person visibly wearing or using the subject in a natural expressive action.',
+   HANDS_AT_WORK:'Show hands visibly performing a relevant step with the actual subject and tools.',
+   TECHNICAL_SUBJECT:'Show the specific technical detail or product comparison clearly.'
+  })[draft.editorialVisualRequirement]]:[]),
   'Use bright directional daylight or luminous bounced light, clean highlights, open shadows and authentic skin and textile texture.',
   'When people suit the chosen style, make them the protagonists. Capture one candid gesture or action mid-motion and a readable, spontaneous expression. Give the scene a sense of place and a point of view.',
   'For a detail or flat lay, create motion through diagonals, folds, reflections or a visible trace of use. Prefer an unexpected editorial composition over a centered product display.',
@@ -66,13 +72,13 @@ async function checkModelAccess({apiKey=process.env.OPENAI_API_KEY,fetcher=fetch
  return data.id===MODEL?'MODEL_METADATA_OK':'MODEL_METADATA_UNEXPECTED';
  }catch(e){return e?.name==='TimeoutError'||e?.name==='AbortError'?'MODEL_CHECK_TIMEOUT':'MODEL_CHECK_NETWORK_ERROR';}
 }
-async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=new Date()}={}){
+async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=new Date(),privatePreparation=false}={}){
  if(env.PASARELA_AI_EDITORIAL_ENABLED!=='yes'||!env.OPENAI_API_KEY||!env.ANTHROPIC_API_KEY||!pool||(!draft.viralEvidence&&!(env.PASARELA_EDITORIAL_RESERVE_ENABLED==='yes'&&env.PASARELA_PRODUCTION_ENABLED==='yes'&&draft.editorialReserve===true))||draft.format!=='ORIGINAL_LIFESTYLE_DISCUSSION'||(draft.artStyle!==undefined&&!isStyle(draft.artStyle)))return null;
  // One private attempt and one additional live attempt after the recorded first rejection.
  // Never retry uncertain requests. Production expansion requires a subsequent explicit change.
  const production=env.PASARELA_PRODUCTION_ENABLED==='yes';
  const day=production?draft.productionReservation:imageAttemptKey(env);
- if(production){if(env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'||!/^PROD:\d{4}-\d{2}-\d{2}:(9|12|15|18|21)$/.test(day||'')||budget.config(env,now)?.id!==day||!await budget.claimImage(pool,day))return null;}
+ if(production){if((env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'&&!privatePreparation)||!/^PROD:\d{4}-\d{2}-\d{2}:(9|12|15|18|21)$/.test(day||'')||budget.config(env,now)?.id!==day||!await budget.claimImage(pool,day))return null;}
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
  if(day===LIVE_PILOT_KEY&&!await priorLiveRejected(pool))return null;
  const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING day",[day]);
@@ -106,7 +112,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  const review=await requestDigitalReview({draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'});
  if(!review.ok){await set('AI_EDITORIAL_REVIEW_HTTP_'+review.status);return null;}
  stage='VISION_RESPONSE';
- const result=await review.json();let diagnostic=assess(result),finalDraft=draft;
+ const result=await review.json();let diagnostic=assess(result,draft),finalDraft=draft;
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET review_diagnostic=$2::jsonb,review_usage=$3::jsonb WHERE day=$1',[day,JSON.stringify({...diagnostic,artStyle:artDirection(draft).id}),JSON.stringify(usageOf(result))]);
  if(production&&!await budget.finishPaid(pool,day,'claude-sonnet-4-6',usageOf(result))){await set('AI_EDITORIAL_USAGE_UNKNOWN_OR_OVER_RESERVE');return null;}
  console.log(JSON.stringify({status:'AI_EDITORIAL_REVIEW_DIAGNOSTIC',...diagnostic,artStyle:artDirection(draft).id}));
@@ -114,7 +120,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  const candidate=env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'?recoveryDraft(draft,diagnostic,new Date()):null;
  if(candidate){stage='RECOVERY_REVIEW';if(production&&!await budget.beginPaid(pool,day)){await set('AI_EDITORIAL_RECOVERY_BUDGET_BLOCKED');return null;}const recovered=await requestDigitalReview({draft:candidate,originalDraft:draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:false});
  if(!recovered.ok){await set('AI_EDITORIAL_RECOVERY_HTTP_'+recovered.status);return null;}
- const recoveredResult=await recovered.json();diagnostic=assess(recoveredResult);finalDraft=candidate;
+ const recoveredResult=await recovered.json();diagnostic=assess(recoveredResult,candidate);finalDraft=candidate;
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET recovery_diagnostic=$2::jsonb,recovery_usage=$3::jsonb WHERE day=$1',[day,JSON.stringify({review:diagnostic,draft:candidate}),JSON.stringify(usageOf(recoveredResult))]);
  if(production&&!await budget.finishPaid(pool,day,'claude-sonnet-4-6',usageOf(recoveredResult))){await set('AI_EDITORIAL_USAGE_UNKNOWN_OR_OVER_RESERVE');return null;}
  }

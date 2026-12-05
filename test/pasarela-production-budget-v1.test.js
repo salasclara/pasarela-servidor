@@ -48,7 +48,7 @@ test('settlement only releases known terminal costs and settled rows cannot disp
  const {settleCompleted}=require('../src/services/PasarelaProductionBudgetV1');
  const queries=[];const pool={query:async(sql,args)=>{queries.push(sql);return {rowCount:1};}};
  await settleCompleted(pool,'2026-12');await beginPaid(pool,'PROD:2026-12-03:9');
- assert.match(queries[0],/NOT b.cost_unknown/);assert.match(queries[0],/AI_EDITORIAL_APPROVED/);assert.match(queries[0],/estimated_micros<=/);assert.match(queries[1],/status IN \('RESERVED','IMAGE_CLAIMED'\)/);
+ assert.match(queries[0],/NOT b.cost_unknown/);assert.match(queries[0],/AI_EDITORIAL_APPROVED/);assert.match(queries[0],/b.paid_calls=2/);assert.match(queries[0],/t.validation_status<>'EDITORIAL_PREFLIGHT_APPROVED'/);assert.match(queries[0],/estimated_micros<=/);assert.match(queries[1],/status IN \('RESERVED','IMAGE_CLAIMED'\)/);
 });
 
 test('reservation diagnostics identify all blocking conditions without changing budget rules',()=>{

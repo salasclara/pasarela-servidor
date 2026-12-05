@@ -16,6 +16,24 @@ async function fetchText(url){
  throw Error('REDIRECT_BLOCKED');
 }
 async function main(){
+ const privatePreparation=process.argv.includes('--isolated-acceptance');
+ if(privatePreparation){
+  const database=new URL(process.env.TIKTOK_MCP_DATABASE_URL||'invalid:');
+  if(process.env.RAILWAY_ENVIRONMENT_NAME||!['127.0.0.1','localhost'].includes(database.hostname)||
+     !/^\/pasarela_acceptance_[a-z0-9_]+$/.test(database.pathname)||database.search||
+     process.env.PASARELA_PRODUCTION_ENABLED!=='yes'||
+     process.env.PASARELA_VIRAL_PUBLISH_ENABLED!=='no'||process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='no'||
+     process.env.PASARELA_LEGACY_DISABLED_CONFIRMED==='yes'||process.env.FACEBOOK_PAGE_TOKEN){
+   throw Error('ISOLATED_ACCEPTANCE_REQUIRED');
+  }
+  console.log(JSON.stringify({status:'ISOLATED_ACCEPTANCE',liveEnabled:false}));
+  const missing=['OPENAI_API_KEY','ANTHROPIC_API_KEY','YOUTUBE_API_KEY'].filter(name=>!process.env[name]);
+  if(missing.length){
+   console.log(JSON.stringify({status:'ISOLATED_PROVIDER_KEYS_REQUIRED',missing,liveEnabled:false}));
+   process.exitCode=1;
+   return;
+  }
+ }
  const editorial={drafts:[]};
  let dynamicStatus='DYNAMIC_DISABLED';
  let measured={status:'DATABASE_REQUIRED',seeds:[]};
@@ -27,7 +45,7 @@ async function main(){
  if(measured.status!=='ALREADY_OBSERVED')await pool.query("INSERT INTO pasarela_measured_health_v1(id,status,measured_count,above_threshold,qualified_count,observed_at) VALUES(1,$1,$2,$3,$4,now()) ON CONFLICT(id) DO UPDATE SET status=EXCLUDED.status,measured_count=EXCLUDED.measured_count,above_threshold=EXCLUDED.above_threshold,qualified_count=EXCLUDED.qualified_count,observed_at=EXCLUDED.observed_at",[measured.status,measured.measuredCount??null,measured.aboveThreshold??null,measured.seeds.length]);
  console.log(JSON.stringify({status:'MEASURED_RADAR',result:measured.status,measuredCount:measured.measuredCount??null,qualifiedCount:measured.seeds.length}));
  if(process.env.PASARELA_DYNAMIC_EDITORIAL_ENABLED==='yes'&&process.env.PASARELA_AI_EDITORIAL_ENABLED==='yes'){
- if(await require('../src/services/PasarelaAIEditorialV1').imageAttemptAvailable(pool)){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
+ if(await require('../src/services/PasarelaAIEditorialV1').imageAttemptAvailable(pool,process.env,privatePreparation)){const dynamic=await require('../src/services/PasarelaDynamicEditorialV2').generate({pool,verifiedSeeds:measured.seeds});dynamicStatus=dynamic.status;editorial.drafts.push(...dynamic.drafts);}
  else {
  const env=process.env;
  const budget=require('../src/services/PasarelaProductionBudgetV1');
@@ -59,7 +77,7 @@ async function main(){
  let preview;
  if(process.env.PASARELA_AI_EDITORIAL_ENABLED==='yes'&&process.env.TIKTOK_MCP_DATABASE_URL){
  const {Pool}=require('pg');const photoPool=new Pool({connectionString:process.env.TIKTOK_MCP_DATABASE_URL,max:1,connectionTimeoutMillis:10000});
- try{const {renderAIEditorial}=require('../src/services/PasarelaAIEditorialV1');preview=await prepareTrendPreview(editorial,{requireMeasuredPhoto:true,requireAIEditorial:true,photoRenderer:draft=>renderAIEditorial(draft,{pool:photoPool}),skipKey:async key=>{const q=await photoPool.query("SELECT key FROM pasarela_viral_outbox_v1 WHERE key=$1 AND (status<>'PREVIEW' OR feed IS NOT NULL)",[key]);return !!q.rowCount;}});}finally{await photoPool.end();}
+ try{const {renderAIEditorial}=require('../src/services/PasarelaAIEditorialV1');preview=await prepareTrendPreview(editorial,{requireMeasuredPhoto:true,requireAIEditorial:true,photoRenderer:draft=>renderAIEditorial(draft,{pool:photoPool,privatePreparation}),skipKey:async key=>{const q=await photoPool.query("SELECT key FROM pasarela_viral_outbox_v1 WHERE key=$1 AND (status<>'PREVIEW' OR feed IS NOT NULL)",[key]);return !!q.rowCount;}});}finally{await photoPool.end();}
  }else preview=await prepareTrendPreview(editorial,{requireMeasuredPhoto:true});
  console.log(JSON.stringify({status:'VISUAL_V2',photos:preview.items.filter(i=>i.feed.rights==='AI_EDITORIAL_V1').length,graphics:preview.items.filter(i=>i.feed.rights==='ORIGINAL_BRANDED_GRAPHIC').length,dynamicStatus}));
  const production={...preview,items:preview.items.map(({story,feed,...item})=>({...item,feed:{mimeType:feed.mimeType,width:feed.width,height:feed.height,rights:feed.rights,bytes:feed.buffer.length},story:{mimeType:story.mimeType,width:story.width,height:story.height,rights:story.rights,bytes:story.buffer.length}}))};
