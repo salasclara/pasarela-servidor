@@ -78,7 +78,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  // Never retry uncertain requests. Production expansion requires a subsequent explicit change.
  const production=env.PASARELA_PRODUCTION_ENABLED==='yes';
  const day=production?draft.productionReservation:imageAttemptKey(env);
- if(production){if((env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'&&!privatePreparation)||!/^PROD:\d{4}-\d{2}-\d{2}:(9|12|15|18|21)$/.test(day||'')||budget.config(env,now)?.id!==day||!await budget.claimImage(pool,day))return null;}
+ if(production){if((env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED!=='yes'&&!privatePreparation)||!day||budget.config(env,now)?.id!==budget.reservationSlot(day)||!await budget.claimImage(pool,day))return null;}
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_ai_editorial_attempts_v1 (day text PRIMARY KEY, status text NOT NULL, created_at timestamptz DEFAULT now())");
  if(day===LIVE_PILOT_KEY&&!await priorLiveRejected(pool))return null;
  const lock=await pool.query("INSERT INTO pasarela_ai_editorial_attempts_v1(day,status) VALUES($1,'REQUEST_STARTED') ON CONFLICT DO NOTHING RETURNING day",[day]);

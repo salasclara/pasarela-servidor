@@ -87,17 +87,31 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
  const recent=await pool.query("SELECT theme,caption,created_at FROM pasarela_viral_outbox_v1 WHERE status IN ('PREVIEW','RESERVED','FEED_SENT','PUBLISHED','RECONCILE_REQUIRED') AND (status<>'PREVIEW' OR ("+CURRENT_EDITORIAL_EVIDENCE_SQL+")) AND created_at >= now()-interval '7 days' ORDER BY created_at DESC LIMIT 100");
  const used=new Set(recent.rows.filter(r=>now.getTime()-new Date(r.created_at).getTime()<86400000).map(r=>normalize(r.theme)));
  const production=process.env.PASARELA_PRODUCTION_ENABLED==='yes';
- const cfg=production?budget.config(process.env,now):null;
+ let cfg=production?budget.config(process.env,now):null;
  if(production&&!cfg)return {status:'OUTSIDE_PREPARATION_OR_BUDGET_NOT_CONFIGURED',drafts:[]};
- let options=seeds.filter(s=>!used.has(normalize(s.theme))&&(!production||freshEvidence(s.viralEvidence,now))).slice(0,5);if(!options.length&&production&&process.env.PASARELA_EDITORIAL_RESERVE_ENABLED==='yes')options=require('./PasarelaReserveTopicsV1').reserveSeeds(used,normalize).slice(0,5);if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
- const window=production?cfg.id:editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?':pilot-2':'');
+ function selectOptions(excluded=[],excludedIds=[]){
+  const unavailable=new Set([...used,...excluded.map(normalize)]);
+  const excludedSignals=new Set(excludedIds);
+  const matches=seeds.filter(seed=>!excludedSignals.has(seed.viralEvidence?.id)&&!unavailable.has(normalize(seed.theme))&&(!production||freshEvidence(seed.viralEvidence,now))).slice(0,5);
+  if(!matches.length&&production&&process.env.PASARELA_EDITORIAL_RESERVE_ENABLED==='yes')return require('./PasarelaReserveTopicsV1').reserveSeeds(unavailable,normalize).slice(0,5);
+  return matches;
+ }
+ let options=selectOptions();
+ if(!options.length)return {status:'TOPICS_ON_COOLDOWN',drafts:[]};
+ let window=production?cfg.id:editorialReservationId(now,process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes')+(process.env.PASARELA_AI_EDITORIAL_PUBLISH_ENABLED==='yes'?':pilot-2':'');
  await pool.query('ALTER TABLE pasarela_dynamic_attempts_v2 ADD COLUMN IF NOT EXISTS provider_usage jsonb, ADD COLUMN IF NOT EXISTS validation_status text, ADD COLUMN IF NOT EXISTS draft_snapshot jsonb');
  let attemptId=window;
  let recovered=false;
  if(production&&!await budget.reservePackage(pool,cfg)){
  attemptId=await budget.claimEditorialRecovery(pool,cfg);
- if(!attemptId)return {status:'PRODUCTION_BUDGET_OR_SLOT_LIMIT',drafts:[]};
- recovered=true;
+ if(attemptId)recovered=true;
+ else{
+  const replacement=await budget.claimPreparationReplacement(pool,cfg,new Date(now.getTime()+Date.now()-startedAt),selectOptions);
+  if(!replacement.id)return {status:'PREPARATION_RECOVERY_'+replacement.reason,drafts:[]};
+  cfg={...cfg,id:replacement.id};
+  attemptId=window=replacement.id;
+  options=replacement.options;
+ }
  }
  let lock=recovered?{rowCount:1}:await pool.query("INSERT INTO pasarela_dynamic_attempts_v2(id) VALUES($1) ON CONFLICT DO NOTHING RETURNING id",[window]);
  // One migration recovery only for the observed invalid response on Dec 1 at 15:23 Dallas.
@@ -141,20 +155,32 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
   await pool.query('UPDATE pasarela_dynamic_attempts_v2 SET validation_status=$2, draft_snapshot=$3::jsonb WHERE id=$1',[attemptId,validationStatus,JSON.stringify(initial||null)]);
   if(production){
    const retryTime=new Date(now.getTime()+Date.now()-startedAt);
-   if(budget.preparationSlot(retryTime)?.id!==cfg.id)return {status:'EDITORIAL_PREFLIGHT_WINDOW_CLOSED',drafts:[]};
+   if(budget.preparationSlot(retryTime)?.id!==budget.reservationSlot(cfg.id))return {status:'EDITORIAL_PREFLIGHT_WINDOW_CLOSED',drafts:[]};
    attemptId=await budget.claimEditorialRecovery(pool,cfg);
    if(!attemptId)return {status:'EDITORIAL_PREFLIGHT_BLOCKED',drafts:[]};
   }
  }
+ function rejectedSnapshot(parsed){
+  const selected=parsed&&!parsed.skip?options[parsed.candidateIndex]:null;
+  const rejected=selected?[selected]:options;
+  return {...parsed,recoveryExcludedThemes:rejected.map(seed=>seed.theme),
+   recoveryExcludedSignalIds:rejected.flatMap(seed=>seed.viralEvidence?.id?[seed.viralEvidence.id]:[])};
+ }
  const final=await requestText(true,initial,validationStatus);
- if(!final.parsed)return {status:final.status,drafts:[]};
+ if(!final.parsed){
+  if(['EDITORIAL_TRUNCATED','EDITORIAL_MISSING_STRUCTURED_OUTPUT'].includes(final.status)){
+   await pool.query('UPDATE pasarela_dynamic_attempts_v2 SET validation_status=$2, draft_snapshot=$3::jsonb WHERE id=$1',[attemptId,final.status,JSON.stringify(rejectedSnapshot())]);
+  }
+  return {status:final.status,drafts:[]};
+ }
  let seed,draft;
  try{
   ({seed,draft}=check(final.parsed));
   if(!['naturalSpanish','coherentScene','supportedAngle'].every(flag=>final.parsed[flag]===true))throw Error('EDITORIAL_PREFLIGHT_REJECTED');
+  if(recent.rows.some(r=>normalize(r.caption)===normalize(draft.caption)||similarCaption(r.caption,draft.caption)))throw Error('EDITORIAL_DUPLICATE_CAPTION');
   draft.editorialPreflight={naturalSpanish:true,coherentScene:true,supportedAngle:true,initialStatus:validationStatus||'RECOVERED'};
  }catch(error){
-  await pool.query('UPDATE pasarela_dynamic_attempts_v2 SET validation_status=$2, draft_snapshot=$3::jsonb WHERE id=$1',[attemptId,error.message,JSON.stringify(final.parsed)]);
+  await pool.query('UPDATE pasarela_dynamic_attempts_v2 SET validation_status=$2, draft_snapshot=$3::jsonb WHERE id=$1',[attemptId,error.message,JSON.stringify(rejectedSnapshot(final.parsed))]);
   return {status:error.message,drafts:[]};
  }
  await pool.query('UPDATE pasarela_dynamic_attempts_v2 SET validation_status=$2, draft_snapshot=$3::jsonb WHERE id=$1',[attemptId,'EDITORIAL_PREFLIGHT_APPROVED',JSON.stringify(final.parsed)]);
