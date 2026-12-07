@@ -1,0 +1,6 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {createAutoPhotoProvider,buildAutoVisualSpec}=require('../src/services/AutoVisualPreviewV1');
+test('photo provider disabled by default',async()=>{await assert.rejects(createAutoPhotoProvider({apiKey:'fixture',fetchImpl:async()=>assert.fail()})({query:'driver'}));});
+test('photo provider filters seen IDs, dimensions and external hosts',async()=>{const p={id:1,width:2000,height:3000,src:{large2x:'https://images.pexels.com/photos/1/photo.jpg'},url:'https://www.pexels.com/photo/test-1/',photographer:'Fixture'};const provider=createAutoPhotoProvider({enabled:true,apiKey:'fixture',fetchImpl:async()=>new Response(JSON.stringify({photos:[p,{...p,id:2},{...p,id:3,width:100},{...p,id:4,src:{large2x:'https://evil.example/image.jpg'}}]}))});const r=await provider({query:'driver',seenIds:[2]});assert.deepEqual(r.photos.map(x=>x.id),[1]);assert.equal(r.published,false);});
+test('visual spec uses brand dimensions and requires approval',()=>{const r=buildAutoVisualSpec({headline:'Compare your coverage',brief:'Driver and documents'});assert.deepEqual(r.layouts.map(x=>[x.width,x.height]),[[1080,1350],[1080,1920]]);assert.equal(r.approvalRequired,true);assert.equal(r.published,false);});
