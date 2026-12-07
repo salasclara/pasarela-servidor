@@ -14,6 +14,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test test/auto-daily-draft-v1.test.js test/auto-radar-preview-v1.test.js test/auto-editorial-draft-v1.test.js test/auto-pipeline-preview-v1.test.js test/auto-connectors-v1.test.js
+      - run: node --test test/auto-daily-draft-v1.test.js test/auto-radar-preview-v1.test.js test/auto-editorial-draft-v1.test.js test/auto-pipeline-preview-v1.test.js test/auto-connectors-v1.test.js test/auto-visual-preview-v1.test.js
       - name: Read-only official source smoke test
         run: node scripts/auto-official-smoke-v1.js
