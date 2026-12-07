@@ -8,7 +8,7 @@ permissions:
 jobs:
   preview-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,3 +27,7 @@ jobs:
           path: auto-render-smoke/
           retention-days: 3
           if-no-files-found: error
+      - name: Build Auto-only container
+        run: docker build -f Dockerfile.auto-preview -t auto-preview-ci .
+      - name: Verify isolated container command and official connectivity
+        run: docker run --rm auto-preview-ci
