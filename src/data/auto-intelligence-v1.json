@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "brand": "768 Auto Insurance",
+  "website": "https://auto.latina768.com",
+  "locale": "es-US",
+  "secondaryLocale": "en-US",
+  "market": "Texas, US",
+  "timezone": "America/Chicago",
+  "schedule": [
+    "09:00",
+    "15:00",
+    "21:00"
+  ],
+  "mode": "DRY_RUN",
+  "enabled": false,
+  "webFirst": true,
+  "requirePublishedArticle": true,
+  "requireEditorialApproval": true,
+  "requireImageApproval": true,
+  "requireSourceVerification": true,
+  "preventDuplicates": true,
+  "paidAds": false,
+  "affiliateOffers": false,
+  "channels": {
+    "facebook": {
+      "pageId": "61597516612191",
+      "enabled": false
+    },
+    "instagram": {
+      "username": "768autoinsurance",
+      "enabled": false
+    }
+  },
+  "categories": [
+    "AUTO SAVINGS",
+    "COVERAGE",
+    "TEXAS DRIVERS",
+    "AUTO LIFE"
+  ],
+  "sourceAllowlist": [
+    "tdi.texas.gov",
+    "txdmv.gov",
+    "dps.texas.gov",
+    "nhtsa.gov",
+    "consumer.ftc.gov"
+  ],
+  "editorialRules": [
+    "No inventar precios, descuentos, estadísticas ni requisitos legales.",
+    "Verificar vigencia y jurisdicción con fuentes primarias.",
+    "No prometer ahorro ni recomendar coberturas individualizadas.",
+    "No publicar ofertas o logos de afiliados sin autorización.",
+    "Usar gancho, contexto y pregunta; enlazar al artículo publicado.",
+    "No recopilar datos personales de conductores.",
+    "Detener publicación si faltan fuentes, aprobación, imagen o artículo."
+  ],
+  "reserveTopics": [
+    "Cómo comparar primas con límites equivalentes",
+    "Qué es la responsabilidad civil",
+    "Preparar documentos para cotizar",
+    "Qué preguntar sobre descuentos",
+    "Cómo funciona un deducible",
+    "Antes de comprar tu primer auto",
+    "Cómo revisar el costo anual",
+    "Qué cubre la cobertura integral",
+    "Recursos oficiales para conductores en Texas",
+    "Qué revisar antes de renovar",
+    "Diferencia entre colisión e integral",
+    "Consejos de seguridad vial",
+    "Presupuesto del auto familiar",
+    "Cómo evitar interrupciones de cobertura",
+    "Qué hacer antes de viajar",
+    "Preguntas para un proveedor autorizado",
+    "Cómo revisar exclusiones",
+    "Mantenimiento preventivo",
+    "Errores al comparar cotizaciones",
+    "Preguntas frecuentes sobre pólizas",
+    "Lista de revisión antes de elegir"
+  ]
+}
