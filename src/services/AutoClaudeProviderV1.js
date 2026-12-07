@@ -7,7 +7,8 @@ function createAutoClaudeProvider({apiKey,enabled=false,fetchImpl=globalThis.fet
   if(!response.ok)throw new Error('Editorial provider HTTP '+response.status);
   const data=await response.json();
   const output=data.content?.filter(x=>x.type==='text').map(x=>x.text).join('');
-  if(!output||data.stop_reason==='max_tokens')throw new Error('Incomplete editorial response');
+  console.log(JSON.stringify({stage:'claude_response',stopReason:data.stop_reason||'unknown',outputTokens:data.usage?.output_tokens??null,inputTokens:data.usage?.input_tokens??null,textLength:output?.length||0}));
+  if(!output||data.stop_reason==='max_tokens')throw new Error('Incomplete editorial response: '+(data.stop_reason||'missing text'));
   return output;
  };
 }
