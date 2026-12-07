@@ -1,0 +1,17 @@
+name: Auto Intelligence Preview
+on:
+  push:
+    branches: [auto-intelligence-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test/auto-daily-draft-v1.test.js test/auto-radar-preview-v1.test.js
