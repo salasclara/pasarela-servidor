@@ -14,4 +14,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test test/auto-daily-draft-v1.test.js test/auto-radar-preview-v1.test.js
+      - run: node --test test/auto-daily-draft-v1.test.js test/auto-radar-preview-v1.test.js test/auto-editorial-draft-v1.test.js
