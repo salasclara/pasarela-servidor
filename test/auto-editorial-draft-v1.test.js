@@ -9,3 +9,6 @@ test('rejects malformed response',async()=>{await assert.rejects(buildAutoEditor
 
 test('accepts complete JSON fenced by Claude',async()=>{const payload={es:lang,en:lang,visualBrief:'Driver'};const d=await buildAutoEditorialDraft({topic:'Coverage',sources,generate:async()=> '```json\n'+JSON.stringify(payload)+'\n```'});assert.equal(d.draft.es.title,'Test');assert.equal(d.published,false);});
 test('rejects truncated JSON and extraneous prose',async()=>{for(const raw of ['```json\n{"es":','Here is your draft: {}'])await assert.rejects(buildAutoEditorialDraft({topic:'Coverage',sources,generate:async()=>raw}),/not valid JSON/);});
+
+test('normalizes structured Facebook copy and blank separators',async()=>{const d=await buildAutoEditorialDraft({topic:'Coverage',sources,generate:async()=>({es:{...lang,facebook:{hook:'Hook',context:'Context',question:'Question?'}},en:{...lang,facebook:'Hook\n\nContext\n\nQuestion?'},visualBrief:'Driver'})});assert.equal(d.draft.es.facebook,lang.facebook);assert.equal(d.draft.en.facebook,lang.facebook);});
+test('reports missing field without leaking draft text',async()=>{await assert.rejects(buildAutoEditorialDraft({topic:'Coverage',sources,generate:async()=>({es:{...lang,facebook:'one line'},en:lang,visualBrief:'Driver'})}),/es.facebook: expected three nonempty lines/);});
