@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {previewAutoPipeline}=require('../src/services/AutoPipelinePreviewV1');
-const cfg=require('../data/auto-intelligence-v1.json');
+const cfg=require('../src/data/auto-intelligence-v1.json');
 const topic=cfg.reserveTopics[0];
 const lang={title:'Fixture title',article:'Fixture article',facebook:'Hook\nContext\nQuestion?',instagram:'Fixture caption'};
 test('preview combines stages and prepares visual brief without publishing',async()=>{
