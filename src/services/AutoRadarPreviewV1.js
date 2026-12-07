@@ -2,7 +2,7 @@
 const config=require('../data/auto-intelligence-v1.json');
 const {evaluateSignal}=require('./PasarelaTrendSignalsV1');
 function allowedSource(value){
- try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&config.sourceAllowlist.includes(u.hostname)?u.href:null;}catch{return null;}
+ try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&config.sourceAllowlist.some(h=>u.hostname===h||u.hostname==='www.'+h)?u.href:null;}catch{return null;}
 }
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const terms=['seguro de auto','seguros de auto','auto insurance','car insurance','deducible','deductible','auto coverage','cobertura de auto','responsabilidad civil','liability coverage'];
