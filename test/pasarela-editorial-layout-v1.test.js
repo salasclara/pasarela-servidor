@@ -11,13 +11,14 @@ test('photo is entirely contained in disjoint safe zones in both formats',()=>{
  if(h===1920){assert.ok(g.safeTop>=220);assert.ok(g.textBottom<=1670);}
  }
 });
-test('entire photo and its colored top/bottom edges survive with no brand overlay',async()=>{
+test('both formats preserve upper and lower photo edges; feed extends side colors',async()=>{
  const image=createCanvas(1024,1536),c=image.getContext('2d');c.fillStyle='#117744';c.fillRect(0,0,1024,1536);c.fillStyle='#ee2222';c.fillRect(0,0,1024,180);c.fillStyle='#2233ee';c.fillRect(0,1356,1024,180);
  for(const h of [1350,1920]){
- const g=layoutGeometry(1080,h,1024,1536),p=g.photo,b=composeEditorialLayout({image},'Verde esmeralda: elegancia coordinada en pareja',1080,h);
+ const g=layoutGeometry(1080,h,1024,1536,108),p=g.photo,b=composeEditorialLayout({image},'El gesto cambia la luz',1080,h);
  assert.equal(b.readUInt32BE(20),h);const canvas=createCanvas(1080,h),ctx=canvas.getContext('2d');ctx.drawImage(await loadImage(b),0,0);
  const top=ctx.getImageData(p.x+Math.floor(p.w/2),p.y+20,1,1).data,bottom=ctx.getImageData(p.x+Math.floor(p.w/2),p.y+p.h-20,1,1).data;
  assert.ok(top[0]>top[2]&&top[0]>top[1]);assert.ok(bottom[2]>bottom[0]&&bottom[2]>bottom[1]);
+ if(h===1350)for(const x of [0,1079]){const edge=ctx.getImageData(x,650,1,1).data;assert.ok(edge[1]>edge[0]&&edge[1]>edge[2]);}
  }
 });
 test('local refresh writes only the private sample and uses matching stored approval',async()=>{
