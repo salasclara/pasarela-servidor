@@ -1,0 +1,38 @@
+name: Pasarela V3 acceptance
+on:
+  push:
+    branches: [pasarela-visual-intelligence-v3, pasarela-viral-radar-v1]
+  pull_request:
+    branches: [pasarela-viral-radar-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: acceptance
+          POSTGRES_PASSWORD: acceptance-local-only
+          POSTGRES_DB: pasarela_acceptance_recovery
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U acceptance -d pasarela_acceptance_recovery"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PASARELA_RECOVERY_TEST_DATABASE_URL: postgresql://acceptance:acceptance-local-only@127.0.0.1:5432/pasarela_acceptance_recovery
+      PASARELA_VIRAL_PUBLISH_ENABLED: 'no'
+      PASARELA_AI_EDITORIAL_PUBLISH_ENABLED: 'no'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: node --test test/pasarela-*.test.js
