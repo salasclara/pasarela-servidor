@@ -5219,7 +5219,7 @@ INSTRUCCIONES:
     return;
   }
 
-  if (req.method === 'GET' && req.url === '/test-amazon-fancy') {
+  if (req.method === 'GET' && new URL(req.url, 'http://localhost').pathname === '/test-amazon-fancy') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ mensaje: 'Consultando Amazon Creators API — ver logs Railway para resultado' }));
     (async () => {
