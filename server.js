@@ -1109,14 +1109,17 @@ async function generarCoverFe(branding, afirmacion, hero, versiculo, referencia,
   if (!imagenBuffer) { console.error('[CoverFe] Sin imagen IA — cancelando'); return null; }
   {
     try {
-      const buf = imagenBuffer;
-      if (buf) {
-        const img = await loadImage(buf);
+      // Igual que Amar Es: cargar la imagen IA desde archivo temporal.
+      const _fs = require('fs'), _os = require('os'), _path = require('path');
+      const _tmp = _path.join(_os.tmpdir(), 'maravillas_' + Date.now() + '.png');
+      try {
+        _fs.writeFileSync(_tmp, imagenBuffer);
+        const img = await loadImage(_tmp);
         ctx.globalAlpha = 1;
         drawImageCover(ctx, img, 1080, 1080);
         ctx.globalAlpha = 1;
-      }
-    } catch(e) { console.error('[CoverFe] imagen:', e.message); }
+      } finally { try { _fs.unlinkSync(_tmp); } catch (_e) {} }
+    } catch(e) { console.error('[CoverFe] imagen IA no se pudo cargar — cancelando:', e.message); return null; }
   }
 
   // GRADIENTE INFERIOR — localizado solo en zona texto inferior, tono azul-fe
