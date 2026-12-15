@@ -6,7 +6,28 @@ const TOPICS=Object.freeze([
  {slug:'ordenar-despensa-por-zonas',topic:'Cómo organizar una despensa por zonas sin gastar de más'},
  {slug:'rutina-de-orden-entrada-casa',topic:'Una rutina práctica para mantener ordenada la entrada del hogar'},
  {slug:'aprovechar-estantes-pequenos',topic:'Ideas para aprovechar estantes pequeños con lo que ya tenemos'},
- {slug:'organizar-cables-escritorio',topic:'Cómo ordenar los cables de un escritorio de casa con seguridad'}
+ {slug:'organizar-cables-escritorio',topic:'Cómo ordenar los cables de un escritorio de casa con seguridad'},
+ // Autopilot queue (owner-approved editorial map, linked to Home Reset 30 blocks).
+ {slug:'despejar-encimeras-cocina',topic:'Cómo despejar las encimeras de la cocina sin perder lo esencial'},
+ {slug:'aprovechar-gabinetes-pequenos',topic:'Cómo aprovechar el espacio de gabinetes de cocina pequeños'},
+ {slug:'mesa-de-centro-despejada',topic:'Cómo recuperar una mesa de centro despejada y mantenerla así'},
+ {slug:'guardar-mantas-y-cojines',topic:'Cómo coordinar y guardar cojines y mantas de la sala'},
+ {slug:'mesita-de-noche-en-orden',topic:'Menos objetos, mejor descanso: orden en la mesita de noche'},
+ {slug:'organizar-bano-por-categorias',topic:'Cómo organizar los gabinetes del baño por categorías'},
+ {slug:'iluminacion-calida-sala',topic:'Cómo mejorar la iluminación de la sala sin cambiar muebles'},
+ {slug:'paleta-neutra-textiles',topic:'Paletas neutras para armonizar los textiles de la sala'},
+ {slug:'ordenar-armario-por-temporadas',topic:'Cómo ordenar el armario por temporadas sin comprar organizadores'},
+ {slug:'cajones-personales-dormitorio',topic:'Cómo ordenar los cajones personales del dormitorio'},
+ {slug:'rutina-reset-nocturno',topic:'Un reset nocturno de 5 minutos para despertar con la casa en orden'},
+ {slug:'organizar-debajo-fregadero',topic:'Cómo organizar el espacio debajo del fregadero con seguridad'},
+ {slug:'zona-de-papeles-en-casa',topic:'Cómo crear una zona para papeles y correo en casa'},
+ {slug:'refrigerador-ordenado',topic:'Cómo mantener el refrigerador ordenado y fácil de limpiar'},
+ {slug:'lavanderia-pequena-ordenada',topic:'Ideas para ordenar una zona de lavandería pequeña'},
+ {slug:'productos-de-limpieza-ordenados',topic:'Cómo guardar los productos de limpieza de forma ordenada y segura'},
+ {slug:'juguetes-en-orden-sala',topic:'Cómo mantener los juguetes en orden en una sala compartida'},
+ {slug:'closet-de-entrada-funcional',topic:'Cómo hacer funcional un clóset de entrada pequeño'},
+ {slug:'bano-pequeno-sin-acumulacion',topic:'Cómo evitar la acumulación de productos en un baño pequeño'},
+ {slug:'mantenimiento-semanal-15-minutos',topic:'Una revisión semanal de 15 minutos para mantener la casa en orden'}
 ]);
 function cleanJson(text){
  let value=String(text||'').trim();

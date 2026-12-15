@@ -5393,6 +5393,18 @@ INSTRUCCIONES:
     if (handled) return;
   }
 
+  // Fancy Autopilot owner approval page (secret key; 404 otherwise).
+  if (req.url.startsWith('/fancy/aprobar')) {
+    try {
+      const { handleAutopilotRequest } = require('./src/services/FancyAutopilotV1');
+      if (await handleAutopilotRequest(req, res, { pool })) return;
+    } catch (e) {
+      console.error('[Fancy Autopilot] approval page error:', e.message);
+      if (!res.headersSent) { res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end('Error'); }
+      return;
+    }
+  }
+
   // Fancy Instagram controlled test endpoint — manual only, never scheduler-driven.
   if (req.url.startsWith('/test-fancy-instagram-publish')) {
     const { handleFancyInstagramTestEndpoint } = require('./src/services/FancyInstagramTestEndpoint');
@@ -5701,6 +5713,14 @@ if (process.env.FANCY_WEB_FIRST_MODE !== 'yes' && process.env.FANCY_WEB_SOCIAL_S
   } catch (e) {
     console.error('[Fancy Web-Social] isolated scheduler startup error:', e.message);
   }
+}
+
+// Fancy Autopilot: weekly proposals + 9/3/9 posting of owner-approved items only.
+// OFF unless FANCY_AUTOPILOT_GENERATE / FANCY_AUTOPILOT_POST = yes.
+try {
+  require('./src/services/FancyAutopilotV1').startAutopilot({ pool });
+} catch (e) {
+  console.error('[Fancy Autopilot] startup error:', e.message);
 }
 
 const PORT = process.env.PORT || 3000;
