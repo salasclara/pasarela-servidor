@@ -5651,6 +5651,11 @@ setInterval(async () => {
 
 console.log('[AutoPublish] Scheduler activado — publica a las 9am, 3pm y 9pm (Dallas Central Time)');
 
+// Maravillas del Reino: reel diario (encargo 5:30 pm, publicación 6 pm Central). Solo con MARAVILLAS_REEL_ENABLED=yes.
+setInterval(() => {
+  require('./src/services/MaravillasReelV1').tickReel({ pool, page: PAGES_EXTRA.find(p => p.tipo === 'fe') }).catch(e => console.error('[Maravillas-Reel]', e.message));
+}, 60 * 1000);
+
 // Isolated Fancy-only clock, off unless explicitly enabled.
 if (process.env.FANCY_WEB_FIRST_MODE === 'yes') {
   try { require('./src/services/FancyWebFirstClockPreviewV1').startFancyWebFirstClock({ pool }); }
