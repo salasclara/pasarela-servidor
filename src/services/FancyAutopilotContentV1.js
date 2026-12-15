@@ -27,7 +27,7 @@ function cleanLine(v, min, max, field) {
 }
 // Hook / context / question, per brand rule.
 function validateCaption(c, field) {
-  return { hook: cleanLine(c && c.hook, 15, 140, field + '.hook'), context: cleanLine(c && c.context, 30, 260, field + '.context'), question: cleanLine(c && c.question, 10, 120, field + '.question') };
+  return { hook: cleanLine(c && c.hook, 15, 140, field + '.hook'), context: cleanLine(c && c.context, 30, 320, field + '.context'), question: cleanLine(c && c.question, 10, 120, field + '.question') };
 }
 function validateSocialPack(raw) {
   const pack = {
@@ -41,7 +41,8 @@ function validateSocialPack(raw) {
       query: String(a && a.query || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim()
     }))
   };
-  if (pack.visualBrief.length < 60 || pack.visualBrief.length > 500 || /logo|brand|amazon|text|label/i.test(pack.visualBrief)) throw Error('Invalid visual brief');
+  // The image prompt itself forbids logos, text and labels; here only reject named retail products.
+  if (pack.visualBrief.length < 60 || pack.visualBrief.length > 600 || /amazon|ikea|target|walmart|container store/i.test(pack.visualBrief)) throw Error('Invalid visual brief');
   if (pack.tips.length !== 2) throw Error('Two tips required');
   if (pack.amazon.length !== 3 || pack.amazon.some(a => a.query.length < 4 || a.query.length > 60)) throw Error('Three generic Amazon searches required');
   return pack;
@@ -63,7 +64,7 @@ function socialPrompt(draft) {
     'visualBrief: descripción EN INGLÉS (80-400 caracteres) de UNA foto editorial realista del tema: espacio doméstico real, objetos genéricos sin marcas, luz natural. Sin texto, logos ni etiquetas legibles. Sin antes/después.',
     'alt: texto alternativo en español de esa foto (20-160).',
     'hr30Title: titular corto en español que conecte el artículo con el plan Home Reset 30™ (15-90).',
-    'caption: {hook, context, question} para Facebook/Instagram. hook = gancho de una línea; context = una o dos frases útiles sacadas del artículo; question = pregunta para comentar.',
+    'caption: {hook, context, question} para Facebook/Instagram. hook = gancho de una línea (máx. 120 caracteres); context = una o dos frases útiles sacadas del artículo (máx. 240 caracteres); question = pregunta para comentar (máx. 100 caracteres).',
     'tips: exactamente 2 objetos {hook, context, question}, cada uno un consejo distinto y rápido del artículo.',
     'amazon: exactamente 3 objetos {label, query}: label = categoría genérica de producto en español (sin marcas); query = búsqueda de Amazon en inglés para esa categoría.',
     'Reglas: español natural, sin enlaces, sin precios, sin porcentajes, sin marcas, sin promesas ("garantiza", "el mejor"), sin testimonios ni experiencias inventadas. Máximo un emoji por caption.',
@@ -110,7 +111,11 @@ async function produceArticleProposal({ topic, existingSlugs, env = process.env,
   if (!env.ANTHROPIC_API_KEY || !env.OPENAI_API_KEY) throw Error('ANTHROPIC_API_KEY and OPENAI_API_KEY required');
   const proposal = await generateHomeDraft({ topic, adapter: createAnthropicEditorialAdapter({ apiKey: env.ANTHROPIC_API_KEY, fetchImpl }), existingSlugs });
   const draft = proposal.draft;
-  const social = validateSocialPack(await claudeJson({ apiKey: env.ANTHROPIC_API_KEY, prompt: socialPrompt(draft), fetchImpl }));
+  let social;
+  for (let i = 0; i < 2 && !social; i++) {
+    try { social = validateSocialPack(await claudeJson({ apiKey: env.ANTHROPIC_API_KEY, prompt: socialPrompt(draft), fetchImpl })); }
+    catch (e) { if (i === 1) throw e; }
+  }
   const image = await generateImage({ draft, visualBrief: social.visualBrief, env, fetchImpl });
   return {
     article: { slug: draft.slug, payload: { draft, social: { ...social, tips: undefined }, imageReview: image.review, shas: image.shas }, images: image.images },

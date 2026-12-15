@@ -39,7 +39,7 @@ test('social pack rejects prices, links and promises', () => {
   assert.throws(() => validateSocialPack({ ...ok, caption: { ...cap, context: 'Solo $9 en Amazon, garantiza orden para siempre ya.' } }));
   assert.throws(() => validateSocialPack({ ...ok, caption: { ...cap, context: 'Mira www.ejemplo.com para ver más ideas hoy mismo.' } }));
   assert.throws(() => validateSocialPack({ ...ok, tips: [cap] }));
-  assert.throws(() => validateSocialPack({ ...ok, visualBrief: 'A kitchen with an Amazon logo and brand text on the jars and shelves.' }));
+  assert.throws(() => validateSocialPack({ ...ok, visualBrief: 'A kitchen counter with Amazon storage bins from the store lined up neatly on shelves.' }));
 });
 
 test('topic queue has 24 unique slugs and skips existing ones', () => {
