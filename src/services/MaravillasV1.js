@@ -73,7 +73,7 @@ async function generarImagenFeAI({ hero, franjaKey, fetchImpl = fetch } = {}) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.OPENAI_API_KEY },
       body: JSON.stringify({
-        model: process.env.MARAVILLAS_IMAGE_MODEL || process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1',
+        model: process.env.MARAVILLAS_IMAGE_MODEL || process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.5-sunburst',
         prompt, n: 1, size: '1024x1024', quality: process.env.MARAVILLAS_IMAGE_QUALITY || 'medium',
       }),
     });
