@@ -24,6 +24,7 @@ try {
 }
 
 const API_KEY = process.env.ANTHROPIC_API_KEY;
+const MaravillasV1 = require('./src/services/MaravillasV1');
 
 const pool = new Pool({
   connectionString: process.env.PASARELA_PG,
@@ -1093,7 +1094,7 @@ async function getImagenTrabajando(query) {
 }
 
 
-async function generarCoverFe(branding, afirmacion, hero, versiculo, referencia) {
+async function generarCoverFe(branding, afirmacion, hero, versiculo, referencia, imagenBuffer) {
   const canvas = createCanvas(1080, 1080);
   const ctx    = canvas.getContext('2d');
   const AZUL   = '#123B7A';
@@ -1104,10 +1105,11 @@ async function generarCoverFe(branding, afirmacion, hero, versiculo, referencia)
   ctx.fillRect(0, 0, 1080, 1080);
 
   // FOTO — full canvas 1080×1080, object-fit cover, SIN clip, SIN reducción
-  const imgUrl = await getImagenFe(getQueryFeByContent(afirmacion, hero));
-  if (imgUrl) {
+  // Maravillas ya no usa Pexels: la imagen llega generada con IA.
+  if (!imagenBuffer) { console.error('[CoverFe] Sin imagen IA — cancelando'); return null; }
+  {
     try {
-      const buf = await descargarImagen(imgUrl);
+      const buf = imagenBuffer;
       if (buf) {
         const img = await loadImage(buf);
         ctx.globalAlpha = 1;
@@ -3580,7 +3582,7 @@ HASHTAGS: [exactamente 3-5 hashtags relevantes al pilar ${pilarTrabajando} — d
       const captionPayload = JSON.stringify({
         model: 'claude-sonnet-4-6', max_tokens: esAmor ? 520 : esFe ? 220 : esTrabajando ? 350 : 200,
         system: pageConfig.voice + ' ' + (esFe ? formatoFe : esAmor ? formatoAmor : esTrabajando ? formatoTrabajando : formatoGenerico),
-        messages: [{ role: 'user', content: 'Tema: ' + temaActual }]
+        messages: [{ role: 'user', content: 'Tema: ' + temaActual + (esFe && opciones.franjaFe ? '\n' + opciones.franjaFe.guia : '') }]
       });
       caption = await new Promise((resolve, reject) => {
         const opts = { hostname: 'api.anthropic.com', path: '/v1/messages', method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': API_KEY, 'anthropic-version': '2023-06-01', 'Content-Length': Buffer.byteLength(captionPayload) } };
@@ -3605,7 +3607,11 @@ HASHTAGS: [exactamente 3-5 hashtags relevantes al pilar ${pilarTrabajando} — d
       const referencia    = refMatch    ? refMatch[1].trim()    : '';
       captionTexto        = capMatch    ? capMatch[1].trim()    : '';
       console.log('[MultiPage-FE] Afirmacion:', afirmacion, '| Hero:', hero, '| Ref:', referencia);
-      coverBuffer = await generarCoverFe(pageConfig.branding, afirmacion, hero, versiculo, referencia);
+      const imagenFe = await MaravillasV1.generarImagenFeAI({ hero, franjaKey: opciones.franjaFe && opciones.franjaFe.key });
+      coverBuffer = imagenFe ? await generarCoverFe(pageConfig.branding, afirmacion, hero, versiculo, referencia, imagenFe) : null;
+      captionTexto = captionTexto + '\n\n' + MaravillasV1.ctaFe();
+      opciones._feDatos = { afirmacion, referencia };
+      if (opciones.soloVistaPrevia) { opciones._vistaPrevia = { coverBuffer, captionTexto, afirmacion, hero, versiculo, referencia }; return; }
     } else if (esAmor) {
       const sceneMatch   = caption.match(/SCENE:\s*(.+)/i);
       const ganchoMatch  = caption.match(/GANCHO:\s*(.+)/i);
@@ -3768,6 +3774,7 @@ HASHTAGS: [exactamente 3-5 hashtags relevantes al pilar ${pilarTrabajando} — d
         console.error('[Fancy Instagram] Error aislado:', instagramError.message);
       }
     }
+    return facebookResult;
   } catch(e) { console.error('[MultiPage] Error en', pageConfig.nombre, ':', e.message); }
 }
 
@@ -5266,28 +5273,40 @@ INSTRUCCIONES:
     // ... (ya existe)
   }
 
-  // TEST AISLADO — Maravillas del Reino
-  if (req.method === 'GET' && req.url === '/test-maravillas') {
-    const page = PAGES_EXTRA.find(p => /maravillas/i.test(p.nombre));
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    if (!page) {
-      res.end(JSON.stringify({ status: 'ERROR', error: 'Maravillas no encontrada en PAGES_EXTRA' }));
-      return;
-    }
-    if (!page.token) {
-      res.end(JSON.stringify({ status: 'ERROR', error: 'COMUNIDAD_FE_PAGE_TOKEN no configurado' }));
-      return;
-    }
-    (async () => {
-      try {
-        await publicarCoverParaPagina(page, 'Prueba de recuperación — Maravillas del Reino');
-        console.log('[test-maravillas] ✅ Prueba completada para:', page.nombre);
-      } catch (e) {
-        console.error('[test-maravillas] ❌ Error:', e.message);
+  // TEST AISLADO — Maravillas del Reino (protegido con MARAVILLAS_TEST_KEY)
+  //   ?key=...&modo=preview   → genera la imagen y la devuelve, NO publica
+  //   ?key=...&modo=historial → registro de publicaciones
+  //   ?key=...&modo=publicar  → publica una prueba real
+  if (req.method === 'GET' && req.url.startsWith('/test-maravillas')) {
+    const q = new URL(req.url, 'http://x').searchParams;
+    const clave = process.env.MARAVILLAS_TEST_KEY;
+    if (!clave || q.get('key') !== clave) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'forbidden' })); return; }
+    const page = PAGES_EXTRA.find(p => p.tipo === 'fe');
+    const modo = q.get('modo') || 'preview';
+    try {
+      if (modo === 'historial') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(await MaravillasV1.historial(pool), null, 2)); return;
       }
-    })();
-    res.end(JSON.stringify({ status: 'INICIADA', pagina: page.nombre, nota: 'Ver logs Railway para resultado final' }));
-    return;
+      const hora = Number(q.get('hora')) || 9;
+      const opc = { franjaFe: MaravillasV1.franjaFe(hora) };
+      if (modo === 'preview') {
+        opc.soloVistaPrevia = true;
+        await publicarCoverParaPagina(page, 'Vista previa', opc);
+        const v = opc._vistaPrevia;
+        if (!v || !v.coverBuffer) { res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'no se generó la vista previa' })); return; }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'X-Caption': encodeURIComponent(v.captionTexto).slice(0, 4000) });
+        res.end(v.coverBuffer); return;
+      }
+      if (modo === 'publicar') {
+        const r = await publicarCoverParaPagina(page, 'Prueba manual — Maravillas del Reino', opc);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: !!(r && r.id), post_id: r && r.id })); return;
+      }
+      res.writeHead(400); res.end('modo inválido'); return;
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); return;
+    }
   }
 
 
@@ -5383,11 +5402,31 @@ INSTRUCCIONES:
 });
 // ── AUTO-PUBLICADOR PÁGINAS EXTRA — cada 6 horas ──────────────────────────
 async function autoPublicarPaginasExtra(horaProgramada = 9) {
-  const _titulo = 'Reflexión del día — ' + new Date().toLocaleDateString('es-MX', {weekday:'long', month:'long', day:'numeric'});
+  const _titulo = 'Reflexión del día — ' + new Date().toLocaleDateString('es-MX', {weekday:'long', month:'long', day:'numeric', timeZone:'America/Chicago'});
   console.log('[AutoPublish] Iniciando ciclo multi-página:', _titulo);
   for (const _pg of PAGES_EXTRA) {
     // Amar Es y Maravillas del Reino: solo a las 9 a. m.
-    if (horaProgramada !== 9 && (_pg.tipo === 'amor' || /maravillas del reino/i.test(_pg.nombre))) continue;
+    if (horaProgramada !== 9 && _pg.tipo === 'amor') continue;
+    // Maravillas del Reino: 3 franjas (mañana, tarde, noche) con control de duplicados.
+    if (_pg.tipo === 'fe') {
+      if (!_pg.token) { console.log('[AutoPublish] Sin token:', _pg.nombre); continue; }
+      const franja = MaravillasV1.franjaFe(horaProgramada);
+      const reserva = await MaravillasV1.reservarFranja(pool, franja.key);
+      if (!reserva.ok) { console.log('[Maravillas] Franja ya publicada hoy, se omite:', franja.key); continue; }
+      const opc = { franjaFe: franja };
+      try {
+        const res = await publicarCoverParaPagina(_pg, _titulo + ' · ' + franja.nombre, opc);
+        await MaravillasV1.cerrarFranja(pool, reserva, res && res.id
+          ? { estado: 'publicado', fbPostId: res.id, ...(opc._feDatos || {}) }
+          : { estado: 'fallido', error: 'sin post id', ...(opc._feDatos || {}) });
+        console.log('[AutoPublish]', res && res.id ? '✅' : '⚠️', _pg.nombre, franja.key, (res && res.id) || '');
+      } catch (e) {
+        await MaravillasV1.cerrarFranja(pool, reserva, { estado: 'fallido', error: e.message });
+        console.error('[AutoPublish] Error en', _pg.nombre, ':', e.message);
+      }
+      await new Promise(r => setTimeout(r, 8000));
+      continue;
+    }
     // When web-first is active, the Fancy-only clock owns all three slots.
     if (_pg.tipo === 'fancy' && process.env.FANCY_WEB_FIRST_MODE === 'yes') continue;
     if (!_pg.token) { console.log('[AutoPublish] Sin token:', _pg.nombre); continue; }
@@ -5590,14 +5629,8 @@ const HORAS_PUBLICACION = [9, 15, 21]; // hora en Central Time
 let _ultimaHoraPublicada = -1;
 
 function horaActualCentral() {
-  // UTC-5 (CDT verano) / UTC-6 (CST invierno) — Railway corre en UTC
-  const ahora = new Date();
-  const utcH = ahora.getUTCHours();
-  const mes = ahora.getUTCMonth(); // 0=ene, 11=dic
-  // CDT (UTC-5): mar 2do dom → nov 1er dom; resto CST (UTC-6)
-  const esCDT = mes >= 2 && mes <= 10;
-  const offset = esCDT ? -5 : -6;
-  return ((utcH + offset) + 24) % 24;
+  // Hora real de Dallas (America/Chicago), con cambios de horario exactos.
+  return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
 }
 
 setInterval(async () => {
