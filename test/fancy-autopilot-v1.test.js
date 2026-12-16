@@ -164,3 +164,13 @@ test('approval page needs the secret key and is never indexed', async () => {
 test('autopilot stays off without its variables', () => {
   assert.deepEqual(ap.startAutopilot({ pool: {}, env: {} }), { enabled: false });
 });
+
+test('web retry: only a web_failed article, once, then commits', async () => {
+  const A = require('../src/services/FancyAutopilotV1');
+  let claims = 0, statuses = [];
+  const store = { claimWebRetry: async () => ++claims === 1, getItem: async () => ({ status: 'approved' }), setStatus: async (id, s, x) => statuses.push([s, x && x.error]) };
+  const r1 = await A.retryWebPublish({ store, id: 1, env: {}, fetchImpl: async () => { throw Error('no token'); } });
+  assert.strictEqual(r1.state, 'web_failed');
+  const r2 = await A.retryWebPublish({ store, id: 1, env: {} });
+  assert.strictEqual(r2.state, 'not_failed');
+});

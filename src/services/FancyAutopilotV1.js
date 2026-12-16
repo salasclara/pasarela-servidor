@@ -126,6 +126,13 @@ async function decideAndPublish({ store, id, approve, env = process.env, fetchIm
   const d = await store.decide(id, approve);
   if (!d) return { state: 'not_pending' };
   if (!approve || d.kind !== 'article') return { state: d.status };
+  return commitToWeb({ store, id, env, fetchImpl });
+}
+async function retryWebPublish({ store, id, env = process.env, fetchImpl = globalThis.fetch }) {
+  if (!(await store.claimWebRetry(id))) return { state: 'not_failed' };
+  return commitToWeb({ store, id, env, fetchImpl });
+}
+async function commitToWeb({ store, id, env, fetchImpl }) {
   const item = await store.getItem(id);
   try {
     const repo = createWebRepo({ token: env.FANCY_WEB_GITHUB_TOKEN, branch: env.FANCY_WEB_BRANCH || 'main', fetchImpl });
@@ -181,7 +188,7 @@ function keyOk(env, given) {
 }
 const h = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function capHtml(c) { return `<p class="cap"><b>${h(c.hook)}</b><br>${h(c.context)}<br><i>${h(c.question)}</i></p>`; }
-function renderPage({ items, overview, k, flash, reels = [] }) {
+function renderPage({ items, overview, k, flash, reels = [], failed = [] }) {
   const enc = encodeURIComponent(k);
   const btn = (id, label, approve, cls) => `<form method="post" action="/fancy/aprobar/decidir?k=${enc}"><input type="hidden" name="id" value="${id}"><input type="hidden" name="d" value="${approve ? 'si' : 'no'}"><button class="${cls}">${label}</button></form>`;
   const articles = items.filter(i => i.kind === 'article'), promos = items.filter(i => i.kind === 'promo');
@@ -189,6 +196,7 @@ function renderPage({ items, overview, k, flash, reels = [] }) {
   const card = a => { const d = a.payload.draft, s = a.payload.social; return `<article class="card"><img src="/fancy/aprobar/img/${a.id}/instagram?k=${enc}" alt="${h(s.alt)}"><div class="b"><div class="lbl">ARTÍCULO · puntuación imagen ${h(a.payload.imageReview && a.payload.imageReview.score)}</div><h2>${h(d.title)}</h2><p>${h(d.summary)}</p><details><summary>Leer artículo completo</summary><p>${h(d.intro)}</p>${d.sections.map(x => `<h3>${h(x.heading)}</h3><p>${h(x.body)}</p>`).join('')}</details><div class="lbl">POST 9 AM</div>${capHtml(s.caption)}<div class="lbl">CONSEJOS 3 PM</div>${tipsOf(d.slug).map(t => capHtml(t.payload.caption)).join('')}<div class="lbl">AMAZON</div><p>${s.amazon.map(x => h(x.label)).join(' · ')}</p><div class="act">${btn(a.id, '✓ Aprobar y publicar', true, 'ok')}${btn(a.id, 'Rechazar', false, 'no')}</div></div></article>`; };
   const promoCard = p => `<article class="card promo"><div class="b"><div class="lbl">PROMO HOME RESET 30™ · 9 PM</div>${capHtml(p.payload.caption)}<div class="act">${btn(p.id, '✓ Aprobar', true, 'ok')}${btn(p.id, 'Rechazar', false, 'no')}</div></div></article>`;
   const reelCard = r => `<article class="card"><video src="/fancy/aprobar/reel/${r.id}.mp4?k=${enc}" controls playsinline preload="metadata" style="width:100%;display:block;background:#000"></video><div class="b"><div class="lbl">REEL · 6 PM · ${h(r.slug)}</div><p class="cap" style="white-space:pre-line">${h(r.publication)}</p><div class="act"><form method="post" action="/fancy/aprobar/reel-decidir?k=${enc}"><input type="hidden" name="id" value="${r.id}"><input type="hidden" name="d" value="si"><button class="ok">✓ Aprobar reel</button></form><form method="post" action="/fancy/aprobar/reel-decidir?k=${enc}"><input type="hidden" name="id" value="${r.id}"><input type="hidden" name="d" value="no"><button class="no">Rechazar</button></form></div></div></article>`;
+  const failedCard = a => `<article class="card promo"><div class="b"><div class="lbl">ARTÍCULO APROBADO · LA WEB FALLÓ</div><h2>${h(a.payload.draft.title)}</h2><p class="meta">${h(a.error)}</p><form method="post" action="/fancy/aprobar/reintentar?k=${enc}"><input type="hidden" name="id" value="${a.id}"><button class="ok">↻ Reintentar publicación en la web</button></form></div></article>`;
   const counts = overview.counts.map(c => `${h(c.kind)} ${h(c.status)}: ${c.n}`).join(' · ');
   const posts = overview.posts.map(p => `<li>${h(p.slot_key)} · ${h(p.kind)} · <b>${h(p.state)}</b>${p.error ? ' · ' + h(p.error) : ''}</li>`).join('');
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Fancy · Aprobaciones</title><style>
@@ -198,7 +206,7 @@ body{margin:0;background:#fcfaf7;color:#292924;font:16px/1.6 Georgia,serif}heade
 button{width:100%;padding:16px;font:15px Arial,sans-serif;border:0;cursor:pointer}.ok{background:#292924;color:#fcfaf7}.no{background:#eee8df;color:#292924}.flash{background:#e9efe4;padding:12px;font:14px Arial,sans-serif}.meta{font:13px Arial,sans-serif;color:#68645f}
 </style></head><body><header>FANCY · APROBACIONES</header><main>${flash ? `<p class="flash">${h(flash)}</p>` : ''}
 <p class="meta">${articles.length} artículos y ${promos.length} promos esperan tu decisión. Al aprobar un artículo se publica en la web; sus posts salen solos a las 9 am, 3 pm y 9 pm (Chicago).</p>
-${articles.map(card).join('')}${reels.map(reelCard).join('')}${promos.map(promoCard).join('')}${!items.length && !reels.length ? '<p>No hay nada pendiente. Las propuestas nuevas llegan cada domingo.</p>' : ''}
+${failed.map(failedCard).join('')}${articles.map(card).join('')}${reels.map(reelCard).join('')}${promos.map(promoCard).join('')}${!items.length && !reels.length ? '<p>No hay nada pendiente. Las propuestas nuevas llegan cada domingo.</p>' : ''}
 <form method="post" action="/fancy/aprobar/generar?k=${enc}"><button class="no">Generar propuestas ahora</button></form>
 <p class="meta">Estado: ${counts || '—'}</p><ul class="meta">${posts}</ul></main></body></html>`;
 }
@@ -237,6 +245,13 @@ async function handleAutopilotRequest(req, res, { pool, env = process.env, fetch
     back(!r ? 'Ya estaba decidido.' : r.status === 'approved' ? 'Reel aprobado: sale a las 6 pm.' : 'Reel rechazado.');
     return true;
   }
+  if (u.pathname === '/fancy/aprobar/reintentar' && req.method === 'POST') {
+    const f = await readForm(req), id = Number(f.id);
+    if (!Number.isSafeInteger(id)) { back('Solicitud no válida'); return true; }
+    const r = await retryWebPublish({ store, id, env, fetchImpl });
+    back(r.state === 'web_committed' ? 'Listo: el artículo se está publicando en la web.' : r.state === 'web_failed' ? 'La web volvió a fallar: ' + r.error : 'Ese artículo ya no estaba pendiente de reintento.');
+    return true;
+  }
   if (u.pathname === '/fancy/aprobar/generar' && req.method === 'POST') {
     if (env.FANCY_AUTOPILOT_GENERATE !== 'yes') { back('La generación está apagada.'); return true; }
     const day = chicagoParts(new Date()).day;
@@ -246,10 +261,10 @@ async function handleAutopilotRequest(req, res, { pool, env = process.env, fetch
     return true;
   }
   if (u.pathname === '/fancy/aprobar' && req.method === 'GET') {
-    send(200, renderPage({ items: await store.listForReview(), overview: await store.overview(), k, flash: u.searchParams.get('m'), reels: await reelStore.withStatus('pending_review') }));
+    send(200, renderPage({ items: await store.listForReview(), overview: await store.overview(), k, flash: u.searchParams.get('m'), reels: await reelStore.withStatus('pending_review'), failed: await store.itemsWithStatus('article', 'web_failed') }));
     return true;
   }
   send(404, 'Not found', 'text/plain');
   return true;
 }
-module.exports = { startAutopilot, handleAutopilotRequest, runSlot, slotFor, chicagoParts, buildPost, generateWeek, decideAndPublish, confirmLive, seedPromos, keyOk, renderPage };
+module.exports = { startAutopilot, handleAutopilotRequest, runSlot, retryWebPublish, slotFor, chicagoParts, buildPost, generateWeek, decideAndPublish, confirmLive, seedPromos, keyOk, renderPage };

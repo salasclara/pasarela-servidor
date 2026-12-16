@@ -88,7 +88,7 @@ function createReelsStore(pool) {
     },
     // Atomic: one reel per day slot, oldest approved first.
     async claimForSlot(slotKey) {
-      if ((await q(`SELECT 1 FROM fancy_reels_v1 WHERE slot_key=$1`, [slotKey])).rowCount) return null;
+      if ((await q(`SELECT 1 FROM fancy_reels_v1 WHERE slot_key=$1`, [slotKey])).rows.length) return null;
       const r = await q(`UPDATE fancy_reels_v1 SET status='publishing', slot_key=$1, updated_at=now()
         WHERE id=(SELECT id FROM fancy_reels_v1 WHERE status='approved' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) AND status='approved'
         RETURNING id, slug, publication, public_token`, [slotKey]);

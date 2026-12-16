@@ -90,6 +90,11 @@ function createAutopilotStore(pool) {
       }
       return { kind: row.kind, slug: row.slug, status };
     },
+    // Owner retry after a failed web commit: web_failed -> approved, once.
+    async claimWebRetry(id) {
+      const r = await q(`UPDATE fancy_autopilot_items_v1 SET status='approved', error=NULL WHERE id=$1 AND kind='article' AND status='web_failed' RETURNING id`, [id]);
+      return r.rows.length === 1;
+    },
     async setStatus(id, status, extra = {}) {
       await q(`UPDATE fancy_autopilot_items_v1 SET status=$2, error=$3,
         payload = payload || $4::jsonb,
