@@ -5673,6 +5673,11 @@ setInterval(() => {
   require('./src/services/MaravillasReelV1').tickReel({ pool, page: PAGES_EXTRA.find(p => p.tipo === 'fe') }).catch(e => console.error('[Maravillas-Reel]', e.message));
 }, 60 * 1000);
 
+// Amar es: reel diario (encargo 7 pm, publicación 7:30 pm Central). Solo con AMAR_ES_REEL_ENABLED=yes.
+setInterval(() => {
+  require('./src/services/AmarEsReelV1').tickReel({ pool, page: PAGES_EXTRA.find(p => p.tipo === 'amor') }).catch(e => console.error('[AmarEs-Reel]', e.message));
+}, 60 * 1000);
+
 // Isolated Fancy-only clock, off unless explicitly enabled.
 if (process.env.FANCY_WEB_FIRST_MODE === 'yes') {
   try { require('./src/services/FancyWebFirstClockPreviewV1').startFancyWebFirstClock({ pool }); }
