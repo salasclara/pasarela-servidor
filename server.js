@@ -5678,6 +5678,11 @@ setInterval(() => {
   require('./src/services/AmarEsReelV1').tickReel({ pool, page: PAGES_EXTRA.find(p => p.tipo === 'amor') }).catch(e => console.error('[AmarEs-Reel]', e.message));
 }, 60 * 1000);
 
+// Amar es: republicación al azar de fotos antiguas a las 12 a. m. y 3 p. m. Central. Solo con AMAR_ES_REPOST_ENABLED=yes.
+setInterval(() => {
+  require('./src/services/AmarEsRepostV1').tickRepost({ pool, page: PAGES_EXTRA.find(p => p.tipo === 'amor') }).catch(e => console.error('[AmarEs-Repost]', e.message));
+}, 60 * 1000);
+
 // Isolated Fancy-only clock, off unless explicitly enabled.
 if (process.env.FANCY_WEB_FIRST_MODE === 'yes') {
   try { require('./src/services/FancyWebFirstClockPreviewV1').startFancyWebFirstClock({ pool }); }
