@@ -5393,6 +5393,11 @@ INSTRUCCIONES:
     if (handled) return;
   }
 
+  // Fancy Reels: public unguessable MP4 for Instagram to fetch (approved reels only).
+  if (req.url.startsWith('/fancy/reel/')) {
+    try { if (await require('./src/services/FancyReelsV1').handlePublicReel(req, res, { pool })) return; }
+    catch (e) { console.error('[Fancy Reels] video error:', e.message); if (!res.headersSent) { res.writeHead(500); res.end(); } return; }
+  }
   // Fancy Autopilot owner approval page (secret key; 404 otherwise).
   if (req.url.startsWith('/fancy/aprobar')) {
     try {
@@ -5719,6 +5724,8 @@ if (process.env.FANCY_WEB_FIRST_MODE !== 'yes' && process.env.FANCY_WEB_SOCIAL_S
 // OFF unless FANCY_AUTOPILOT_GENERATE / FANCY_AUTOPILOT_POST = yes.
 try {
   require('./src/services/FancyAutopilotV1').startAutopilot({ pool });
+  // Fancy Reels: OFF unless FANCY_REELS_GENERATE / FANCY_REELS_POST = yes.
+  require('./src/services/FancyReelsV1').startReels({ pool });
 } catch (e) {
   console.error('[Fancy Autopilot] startup error:', e.message);
 }
