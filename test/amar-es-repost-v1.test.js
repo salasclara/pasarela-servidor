@@ -30,10 +30,10 @@ function fakeGraph(posted) {
   };
 }
 
-test('franjas: 12 a. m. y 3 p. m., con 50 min de margen', () => {
-  assert.equal(R.franjaActual(0).key, 'medianoche');
-  assert.equal(R.franjaActual(49).key, 'medianoche');
-  assert.equal(R.franjaActual(50), null);
+test('franjas: 12 p. m. y 3 p. m., con 50 min de margen', () => {
+  assert.equal(R.franjaActual(12 * 60).key, 'mediodia');
+  assert.equal(R.franjaActual(12 * 60 + 49).key, 'mediodia');
+  assert.equal(R.franjaActual(12 * 60 + 50), null); assert.equal(R.franjaActual(0), null);
   assert.equal(R.franjaActual(15 * 60 + 5).key, 'tarde');
   assert.equal(R.franjaActual(9 * 60), null);
 });
@@ -41,8 +41,8 @@ test('franjas: 12 a. m. y 3 p. m., con 50 min de margen', () => {
 test('republica una foto antigua con su texto, una sola vez por franja', async () => {
   process.env.AMAR_ES_REPOST_ENABLED = 'yes';
   const pool = fakePool(); const posted = []; fakeGraph(posted);
-  await R.tickRepost({ pool, page: { id: 'P', token: 'T' }, ahora: T('00:01'), rnd: () => 0 });
-  await R.tickRepost({ pool, page: { id: 'P', token: 'T' }, ahora: T('00:02'), rnd: () => 0 });
+  await R.tickRepost({ pool, page: { id: 'P', token: 'T' }, ahora: T('12:01'), rnd: () => 0 });
+  await R.tickRepost({ pool, page: { id: 'P', token: 'T' }, ahora: T('12:02'), rnd: () => 0 });
   assert.equal(posted.length, 1);
   assert.deepEqual(posted[0], { url: 'https://img/a', caption: 'texto A' });
   assert.equal(pool.rows[0].estado, 'publicado'); assert.equal(pool.rows[0].post_original, 'A');
@@ -60,6 +60,6 @@ test('fuera de franja o apagado no hace nada', async () => {
   process.env.AMAR_ES_REPOST_ENABLED = 'yes';
   await R.tickRepost({ pool: fakePool(), page: { id: 'P', token: 'T' }, ahora: T('09:00') });
   delete process.env.AMAR_ES_REPOST_ENABLED;
-  await R.tickRepost({ pool: fakePool(), page: { id: 'P', token: 'T' }, ahora: T('00:05') });
+  await R.tickRepost({ pool: fakePool(), page: { id: 'P', token: 'T' }, ahora: T('12:05') });
   assert.equal(posted.length, 0);
 });

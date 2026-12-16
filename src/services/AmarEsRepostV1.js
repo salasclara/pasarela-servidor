@@ -1,12 +1,12 @@
 'use strict';
 // Amar es — republicación al azar de fotos ya publicadas (aislado de las demás marcas).
-// 12:00 a. m. y 3:00 p. m. Central: elige al azar una foto propia de la página con más de 30 días
+// 12:00 p. m. y 3:00 p. m. Central: elige al azar una foto propia de la página con más de 30 días
 // que no se haya republicado en los últimos 60 días, y la vuelve a publicar con su mismo texto.
 // Tabla propia amar_es_republicaciones (una fila por día y franja): sin duplicados y sobrevive a reinicios.
 const { fechaCentral } = require('./MaravillasV1');
 const { horaMinCentral } = require('./MaravillasReelV1');
 
-const FRANJAS = [{ key: 'medianoche', min: 0 }, { key: 'tarde', min: 15 * 60 }];
+const FRANJAS = [{ key: 'mediodia', min: 12 * 60 }, { key: 'tarde', min: 15 * 60 }];
 const VENTANA_MIN = 50; // si el servidor estuvo caído, se intenta hasta 50 min después de la hora
 const MIN_DIAS_ANTIGUEDAD = 30;
 const DIAS_SIN_REPETIR = 60;
