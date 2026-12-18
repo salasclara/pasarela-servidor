@@ -91,6 +91,7 @@ async function tickReel({ pool, page, ahora = new Date() }) {
       const id = await publicarReelFacebook({ page, mp4, descripcion });
       await pool.query(`UPDATE amar_es_reels SET estado='publicado', fb_video_id=$2, updated_at=NOW() WHERE fecha_central=$1`, [fecha, id]);
       console.log('[AmarEs-Reel] ✅ Reel publicado:', id);
+      await require('./AmarEsInstagramV1').publicarReelDeFacebook({ videoId: id, pageToken: page.token, caption: descripcion });
     } catch (e) { await fallar(e.message); }
   } catch (e) {
     console.error('[AmarEs-Reel] error:', e.message);

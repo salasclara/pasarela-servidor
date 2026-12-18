@@ -74,6 +74,7 @@ async function tickRepost({ pool, page, ahora = new Date(), rnd }) {
       if (!post) return cerrar('fallido', { error: 'No hay fotos candidatas' });
       const id = await publicarFoto(page, post);
       await cerrar('publicado', { original: post.id, id });
+      await require('./AmarEsInstagramV1').publicarImagen({ imageUrl: post.full_picture, caption: post.message });
       console.log('[AmarEs-Repost] ✅', franja.key, 'republicada', post.id, '→', id);
     } catch (e) {
       await cerrar('fallido', { error: e.message });

@@ -3777,6 +3777,10 @@ HASHTAGS: [exactamente 3-5 hashtags relevantes al pilar ${pilarTrabajando} — d
         console.error('[Fancy Instagram] Error aislado:', instagramError.message);
       }
     }
+    // Amar es: copia en Instagram (aislada; solo con AMAR_ES_INSTAGRAM_ENABLED=yes).
+    if (esAmor && facebookResult && facebookResult.id) {
+      await require('./src/services/AmarEsInstagramV1').publicarFotoDeFacebook({ photoId: facebookResult.id, pageToken, caption: captionTexto });
+    }
     return facebookResult;
   } catch(e) { console.error('[MultiPage] Error en', pageConfig.nombre, ':', e.message); }
 }
