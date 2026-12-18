@@ -40,7 +40,16 @@ function construirTema(base) {
   return partes.join(' ').slice(0, 590);
 }
 
-async function publicarReelFacebook({ page, mp4, descripcion }) {
+// El token guardado puede ser de usuario: se cambia por el de la página (igual que en los posts de foto).
+async function tokenDePagina(page) {
+  try {
+    const d = await (await fetch('https://graph.facebook.com/v19.0/' + page.id + '?fields=access_token&access_token=' + encodeURIComponent(page.token))).json();
+    return d.access_token || page.token;
+  } catch (_e) { return page.token; }
+}
+
+async function publicarReelFacebook({ page: pageIn, mp4, descripcion }) {
+  const page = { ...pageIn, token: await tokenDePagina(pageIn) };
   const g = 'https://graph.facebook.com/v19.0/';
   const start = await (await fetch(g + page.id + '/video_reels', { method: 'POST', body: new URLSearchParams({ upload_phase: 'start', access_token: page.token }) })).json();
   if (!start.video_id) throw new Error('Reel start: ' + JSON.stringify(start.error || start).slice(0, 200));
@@ -50,7 +59,7 @@ async function publicarReelFacebook({ page, mp4, descripcion }) {
   const fin = await (await fetch(g + page.id + '/video_reels', { method: 'POST', body: new URLSearchParams({
     upload_phase: 'finish', video_id: start.video_id, video_state: 'PUBLISHED', description: descripcion, access_token: page.token }) })).json();
   if (!fin.success) throw new Error('Reel finish: ' + JSON.stringify(fin.error || fin).slice(0, 200));
-  return start.video_id;
+  return { id: start.video_id, pageToken: page.token };
 }
 
 let _ocupado = false;
@@ -104,9 +113,12 @@ async function tickReel({ pool, page, ahora = new Date() }) {
       if (!vr.ok) throw new Error('Descarga MP4 HTTP ' + vr.status);
       const mp4 = Buffer.from(await vr.arrayBuffer());
       const descripcion = String(job.publication || '').replace(/\n---[\s\S]*$/, '').trim().slice(0, 2000);
-      const id = await publicarReelFacebook({ page, mp4, descripcion });
+      const { id, pageToken } = await publicarReelFacebook({ page, mp4, descripcion });
       await pool.query(`UPDATE maravillas_publicaciones SET estado='publicado', fb_post_id=$2, updated_at=NOW() WHERE id=$1`, [row.id, id]);
       console.log('[Maravillas-Reel] ✅ Reel publicado:', id);
+      // Copia en Instagram (aislada; un fallo aquí no cambia el estado de Facebook).
+      require('./MaravillasInstagramV1').publicarReelDeFacebook({ videoId: id, pageToken, caption: descripcion })
+        .catch(e => console.error('[Maravillas-Instagram]', e.message));
     } catch (e) { await fallar(e.message); }
   } catch (e) {
     console.error('[Maravillas-Reel] error:', e.message);

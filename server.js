@@ -3781,6 +3781,10 @@ HASHTAGS: [exactamente 3-5 hashtags relevantes al pilar ${pilarTrabajando} — d
     if (esAmor && facebookResult && facebookResult.id) {
       await require('./src/services/AmarEsInstagramV1').publicarFotoDeFacebook({ photoId: facebookResult.id, pageToken, caption: captionTexto });
     }
+    // Maravillas del Reino: copia en Instagram (aislada; solo con MARAVILLAS_INSTAGRAM_ENABLED=yes).
+    if (esFe && facebookResult && facebookResult.id) {
+      await require('./src/services/MaravillasInstagramV1').publicarFotoDeFacebook({ photoId: facebookResult.id, pageToken, caption: captionTexto + '\n\n' + pageConfig.hashtags });
+    }
     return facebookResult;
   } catch(e) { console.error('[MultiPage] Error en', pageConfig.nombre, ':', e.message); }
 }
