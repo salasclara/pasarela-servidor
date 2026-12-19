@@ -5284,6 +5284,21 @@ INSTRUCCIONES:
     // ... (ya existe)
   }
 
+  // Latina 768: vista previa (PNG + texto, sin publicar) o historial. Protegido con LATINA768_TEST_KEY.
+  if (req.url.startsWith('/test-latina768')) {
+    const u = new URL(req.url, 'http://x');
+    if (!process.env.LATINA768_TEST_KEY || u.searchParams.get('key') !== process.env.LATINA768_TEST_KEY) { res.writeHead(404); res.end(); return; }
+    try {
+      const L = require('./src/services/Latina768V1');
+      if (u.searchParams.get('modo') === 'historial') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(await L.historial(pool), null, 2)); return; }
+      const franja = L.FRANJAS.find(f => f.key === u.searchParams.get('franja')) || L.FRANJAS[0];
+      const c = await L.prepararContenido({ fecha: require('./src/services/MaravillasV1').fechaCentral(), franja, pool });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<img style="max-width:540px" src="data:image/png;base64,' + c.png.toString('base64') + '"><pre style="white-space:pre-wrap;max-width:540px">' + c.caption.replace(/</g, '&lt;') + '</pre>');
+    } catch (e) { res.writeHead(500); res.end(e.message); }
+    return;
+  }
+
   // TEST AISLADO — Maravillas del Reino (protegido con MARAVILLAS_TEST_KEY)
   //   ?key=...&modo=preview   → genera la imagen y la devuelve, NO publica
   //   ?key=...&modo=historial → registro de publicaciones
@@ -5684,6 +5699,11 @@ setInterval(() => {
 // Amar es: reel diario (encargo 7 pm, publicación 7:30 pm Central). Solo con AMAR_ES_REEL_ENABLED=yes.
 setInterval(() => {
   require('./src/services/AmarEsReelV1').tickReel({ pool, page: PAGES_EXTRA.find(p => p.tipo === 'amor') }).catch(e => console.error('[AmarEs-Reel]', e.message));
+}, 60 * 1000);
+
+// Latina 768 Services: 10 a. m. y 4 p. m. Central, bilingüe, Facebook + Instagram. Solo con LATINA768_ENABLED=yes.
+setInterval(() => {
+  require('./src/services/Latina768V1').tick({ pool }).catch(e => console.error('[Latina768]', e.message));
 }, 60 * 1000);
 
 // Amar es: republicación al azar de fotos antiguas a las 12 p. m. y 3 p. m. Central. Solo con AMAR_ES_REPOST_ENABLED=yes.
