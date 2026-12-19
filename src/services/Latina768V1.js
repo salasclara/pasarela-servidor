@@ -114,7 +114,7 @@ async function generarFondo({ escena, env = process.env, fetchImpl = globalThis.
     const r = await fetchImpl('https://api.openai.com/v1/images/generations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.OPENAI_API_KEY },
-      body: JSON.stringify({ model: env.LATINA768_IMAGE_MODEL || env.OPENAI_IMAGE_MODEL || 'gpt-image-1', prompt, n: 1, size: '1024x1024', quality: env.LATINA768_IMAGE_QUALITY || 'medium' }),
+      body: JSON.stringify({ model: env.LATINA768_IMAGE_MODEL || env.MARAVILLAS_IMAGE_MODEL || 'gpt-image-2.5-sunburst', prompt, n: 1, size: '1024x1024', quality: env.LATINA768_IMAGE_QUALITY || 'medium' }),
     });
     const j = await r.json();
     const b64 = j && j.data && j.data[0] && j.data[0].b64_json;
