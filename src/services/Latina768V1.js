@@ -137,7 +137,13 @@ async function componerImagen({ fondo, tituloPrincipal, tituloSecundario }) {
   const { createCanvas, loadImage } = require('@napi-rs/canvas');
   const S = 1080, c = createCanvas(S, S), ctx = c.getContext('2d');
   ctx.fillStyle = BRAND.colorFondo; ctx.fillRect(0, 0, S, S);
-  if (fondo) { try { ctx.drawImage(await loadImage(fondo), 0, 0, S, S); } catch (e) { console.error('[Latina768] fondo inválido:', e.message); } }
+  if (fondo) {
+    // Igual que Maravillas / Amar es: cargar la imagen IA desde archivo temporal.
+    const fs = require('fs'), tmp = require('path').join(require('os').tmpdir(), 'latina768_' + Date.now() + '.png');
+    try { fs.writeFileSync(tmp, fondo); ctx.drawImage(await loadImage(tmp), 0, 0, S, S); }
+    catch (e) { console.error('[Latina768] fondo inválido:', e.message); }
+    finally { try { fs.unlinkSync(tmp); } catch (_) {} }
+  }
   // Degradado superior para legibilidad
   const g = ctx.createLinearGradient(0, 0, 0, 620);
   g.addColorStop(0, 'rgba(27,16,53,0.94)'); g.addColorStop(0.7, 'rgba(27,16,53,0.6)'); g.addColorStop(1, 'rgba(27,16,53,0)');
@@ -222,6 +228,7 @@ async function prepararContenido({ fecha, franja, pool, env = process.env, fetch
   const pilar = pilarDelDia(fecha, franja.key);
   const texto = await generarTexto({ pilar, idioma: franja.idioma, evitar: pool ? await titulosRecientes(pool) : [], env, fetchImpl });
   const fondo = await generarFondo({ escena: texto.escena, env, fetchImpl });
+  if (!fondo && env.OPENAI_API_KEY) throw new Error('sin imagen IA: no se publica');
   const [principal, secundario] = franja.idioma === 'en' ? [texto.titulo_en, texto.titulo_es] : [texto.titulo_es, texto.titulo_en];
   const png = await componerImagen({ fondo, tituloPrincipal: principal, tituloSecundario: secundario });
   const caption = texto.caption.trim() + '\n\n' + BRAND.hashtags;
