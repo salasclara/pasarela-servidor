@@ -21,11 +21,11 @@ const FRANJAS = [
 const PILARES = [
   { key: 'tip-marketing', guia: 'Un consejo de marketing digital concreto y aplicable hoy (redes sociales, Google Business Profile, reseñas, WhatsApp, anuncios con poco presupuesto).' },
   { key: 'herramienta-ia', guia: 'Una forma práctica de usar inteligencia artificial en un pequeño negocio (redactar respuestas, crear contenido, atender clientes, analizar ventas). Sin nombrar marcas de IA concretas salvo que sea imprescindible.' },
-  { key: 'automatizacion', guia: 'Un proceso que un negocio pequeño puede automatizar (citas, recordatorios, seguimiento de clientes, facturas, respuestas automáticas) y cuánto tiempo ahorra.' },
+  { key: 'automatizacion', guia: 'Un proceso que un negocio pequeño puede automatizar (citas, recordatorios, seguimiento de clientes, facturas, respuestas automáticas), cómo funciona y qué problema le quita de encima, sin cuantificar el ahorro.' },
   { key: 'mito-realidad', guia: 'Formato "Mito vs. Realidad" sobre marketing, IA o automatización para negocios pequeños.' },
   { key: 'checklist', guia: 'Una mini lista de 3 a 5 puntos (checklist) que el dueño de un negocio puede revisar hoy.' },
   { key: 'error-comun', guia: 'Un error común que cometen los negocios pequeños en su presencia digital y cómo corregirlo.' },
-  { key: 'pregunta', guia: 'Una pregunta que invite a comentar, acompañada de un dato o reflexión útil sobre crecer un negocio con tecnología.' },
+  { key: 'pregunta', guia: 'Una pregunta que invite a comentar, acompañada de una reflexión útil (sin datos ni estadísticas) sobre crecer un negocio con tecnología.' },
 ];
 
 const ESCENAS = [
@@ -76,11 +76,47 @@ async function titulosRecientes(pool, n = 25) {
   } catch { return []; }
 }
 
+// ── Control de afirmaciones sin fuente ────────────────────────────────────
+// Estricto a propósito: el texto sale a nombre de la empresa y nadie lo revisa antes de publicarse.
+const NUM = '(?:\\d[\\d.,]*|un[ao]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|media|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|half)';
+const AFIRMACIONES = [
+  /\b(?:estudios?|investigaci[oó]n(?:es)?|encuestas?|estad[ií]sticas?|studies|study|research|surveys?|statistics|stats)(?![\p{L}])/iu,
+  /\b(?:seg[uú]n|according to)(?![\p{L}])/iu,
+  /(?:est[aá] (?:demostrado|comprobado)|datos (?:muestran|indican|demuestran)|expertos (?:dicen|afirman|aseguran)|proven to|data shows?|experts (?:say|agree))/iu,
+  /\d[\d.,]*\s*(?:%|por ciento|percent)/iu,
+  /[$€]\s*\d|\d\s*(?:d[oó]lares|dollars|usd)(?![\p{L}])/iu,
+  /\d[\d.,]*\s*(?:x(?![\p{L}])|veces|times)/iu,
+  new RegExp('(?<![\\p{L}])' + NUM + '\\s+(?:de cada|out of|in every)\\s+' + NUM, 'iu'),
+  new RegExp('(?<![\\p{L}\\d])(?:\\d[\\d.,]*|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)\\+?\\s*(?:horas?|minutos?|d[ií]as?|semanas?|meses|hours?|minutes?|mins?|days?|weeks?|months?)(?![\\p{L}])', 'iu'),
+  /(?<![\p{L}])(?:el (?:doble|triple)|duplica\p{L}*|triplica\p{L}*|twice as|doubles?|triples?)(?![\p{L}])/iu,
+];
+// Devuelve el fragmento problemático, o null si el texto está limpio.
+function afirmacionSinFuente(texto) {
+  for (const re of AFIRMACIONES) { const m = String(texto || '').match(re); if (m) return m[0]; }
+  return null;
+}
+
+const MAX_INTENTOS_TEXTO = 3;
+// Reescribe hasta 3 veces; si sigue habiendo cifras o estudios, lanza error y esa franja no se publica.
+async function generarTexto(opciones) {
+  const rechazos = [];
+  for (let i = 0; i < MAX_INTENTOS_TEXTO; i++) {
+    const d = await pedirTexto({ ...opciones, rechazos });
+    const mal = afirmacionSinFuente([d.titulo_es, d.titulo_en, d.caption].join('\n'));
+    if (!mal) return d;
+    rechazos.push(mal);
+    console.warn('[Latina768] texto rechazado, afirmación sin fuente:', mal);
+  }
+  throw new Error('texto con cifras o estudios sin fuente, no se publica: ' + rechazos.join(' | '));
+}
+
 // ── Texto (Claude) ────────────────────────────────────────────────────────
-async function generarTexto({ pilar, idioma, evitar = [], env = process.env, fetchImpl = globalThis.fetch }) {
+async function pedirTexto({ pilar, idioma, evitar = [], rechazos = [], env = process.env, fetchImpl = globalThis.fetch }) {
   const primero = idioma === 'en' ? 'inglés' : 'español';
   const segundo = idioma === 'en' ? 'español' : 'inglés';
-  const prompt = `Eres la voz de Latina 768 Services, agencia que ayuda a pequeñas empresas (sobre todo latinas en EE. UU.) con marketing digital, inteligencia artificial y automatización. Tono cercano, profesional, práctico y optimista. Nada de promesas exageradas ni cifras inventadas.
+  const prompt = `Eres la voz de Latina 768 Services, agencia que ayuda a pequeñas empresas (sobre todo latinas en EE. UU.) con marketing digital, inteligencia artificial y automatización. Tono cercano, profesional, práctico y optimista. Nada de promesas exageradas.
+
+REGLA OBLIGATORIA, en los dos idiomas y también en los titulares: no cites estudios, encuestas, expertos ni estadísticas, y no uses porcentajes, importes, multiplicadores ("el doble", "3x") ni cantidades de tiempo ("5 horas", "30 minutos"), ni siquiera como ejemplo. Explica el beneficio con palabras ("menos tareas repetitivas", "más tiempo para tus clientes"). Sí puedes numerar los puntos de una lista.${rechazos.length ? '\nTus versiones anteriores se rechazaron por contener: ' + rechazos.map(x => '"' + x + '"').join(', ') + '. No lo repitas.' : ''}
 
 TEMA DE HOY: ${pilar.guia}
 No repitas estos títulos recientes: ${evitar.length ? evitar.join(' | ') : '(ninguno)'}
@@ -273,5 +309,5 @@ async function historial(pool, limite = 30) {
 }
 
 function _reset() { _igId = null; _ocupado = false; }
-module.exports = { FRANJAS, PILARES, BRAND, habilitado, franjaActual, pilarDelDia, generarTexto, componerImagen, prepararContenido,
+module.exports = { afirmacionSinFuente, FRANJAS, PILARES, BRAND, habilitado, franjaActual, pilarDelDia, generarTexto, componerImagen, prepararContenido,
   publicarFacebook, publicarInstagram, tick, historial, _reset };

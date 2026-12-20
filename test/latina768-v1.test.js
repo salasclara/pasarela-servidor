@@ -75,3 +75,39 @@ test('fuera de franja no hace nada', async () => {
   await L.tick({ pool, ahora: T('12:00'), env: ENV, fetchImpl: () => { throw new Error('no'); } });
   assert.equal(pool.rows.length, 0);
 });
+
+test('detecta estudios y cifras sin fuente en los dos idiomas', () => {
+  for (const t of ['Según estudios recientes, ahorras tiempo', 'Research shows that it works', 'recuperan entre 5 y 10 horas semanales',
+    'can eat up 30–60 minutes of your day', 'Vende un 40% más', '8 de cada 10 clientes', 'nine out of ten customers', 'Gana $500 extra',
+    'Vende 3x más', 'ahorra cinco horas', 'Consigue el doble de clientes', 'Double your sales', 'Los datos muestran que funciona']) {
+    assert.ok(L.afirmacionSinFuente(t), t);
+  }
+  for (const t of ['1. Responde tus reseñas\n2. Actualiza tu horario', '3 pasos para automatizar tus citas', 'Atiende 24/7 con respuestas automáticas',
+    'Menos tareas repetitivas y más tiempo para tus clientes', 'Latina 768 Services', 'Dedica un día a ordenar tu perfil', 'Save time every week', '5 errores comunes en redes']) {
+    assert.equal(L.afirmacionSinFuente(t), null, t);
+  }
+});
+
+function claudeCon(captions, pedidos) {
+  return async (url, o) => {
+    pedidos.push(JSON.parse(o.body).messages[0].content);
+    const caption = captions[Math.min(pedidos.length, captions.length) - 1];
+    return { json: async () => ({ content: [{ text: JSON.stringify({ titulo_es: 'Hola', titulo_en: 'Hello', caption, escena: 'x' }) }] }) };
+  };
+}
+
+test('reescribe el texto rechazado y avisa a Claude del motivo', async () => {
+  const pedidos = [];
+  const d = await L.generarTexto({ pilar: L.PILARES[0], idioma: 'es', env: ENV, fetchImpl: claudeCon(['Vende 40% más', 'Vende mejor'], pedidos) });
+  assert.equal(d.caption, 'Vende mejor');
+  assert.equal(pedidos.length, 2);
+  assert.match(pedidos[1], /se rechazaron por contener: "40%"/);
+});
+
+test('tras 3 textos con cifras no se publica nada y la franja queda como fallida', async () => {
+  L._reset(); const pool = fakePool(), pedidos = [];
+  await L.tick({ pool, ahora: T('10:05'), env: ENV, fetchImpl: claudeCon(['Según estudios, vendes más'], pedidos), sleep: async () => {} });
+  assert.equal(pedidos.length, 3);
+  assert.equal(pool.rows[0].estado, 'fallido');
+  assert.match(pool.rows[0].error, /sin fuente/);
+});
