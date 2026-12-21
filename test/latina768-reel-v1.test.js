@@ -93,3 +93,10 @@ test('el tema rota a diario y respeta el límite de la fábrica', () => {
   assert.notEqual(R.construirTema('2026-12-21'), R.construirTema('2026-12-22'));
   assert.ok(R.construirTema('2026-12-21').length <= 590);
 });
+
+test('no repite hashtags si la fábrica ya los trae', async () => {
+  R._reset(); require('../src/services/Latina768V1')._reset(); const pool = fakePool(), calls = [];
+  const job = { status: 'DONE', publication: 'Consejo.\n\n#NegociosLatinos #MarketingDigital' };
+  for (const h of ['18:30', '19:00']) await R.tickReel({ pool, ahora: T(23, h), env: ENV, fetchImpl: fakeFetch([], job), publicarFb: fb(calls), sleep: async () => {} });
+  assert.equal(calls[0].descripcion, 'Consejo.\n\n#NegociosLatinos #MarketingDigital');
+});

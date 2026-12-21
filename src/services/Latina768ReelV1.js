@@ -120,7 +120,8 @@ async function tickReel({ pool, ahora = new Date(), env = process.env, fetchImpl
       const vr = await factory('/files/reels/' + row.job_id + '/reel.mp4', {}, env, fetchImpl);
       if (!vr.ok) throw new Error('Descarga MP4 HTTP ' + vr.status);
       const mp4 = Buffer.from(await vr.arrayBuffer());
-      const descripcion = ((texto || 'Consejo del día para tu negocio') + '\n\n' + HASHTAGS).slice(0, 2000);
+      const base = texto || 'Consejo del día para tu negocio';
+      const descripcion = (/#\p{L}/u.test(base) ? base : base + '\n\n' + HASHTAGS).slice(0, 2000);
       const { id } = await publicarFb({ page: { id: env.LATINA768_PAGE_ID, token: env.LATINA768_PAGE_TOKEN }, mp4, descripcion });
       await pool.query(`UPDATE latina768_reels SET estado='publicado', fb_video_id=$2, updated_at=NOW() WHERE fecha_central=$1`, [fecha, id]);
       console.log('[Latina768-Reel] ✅ Reel publicado:', id);
