@@ -131,7 +131,7 @@ async function generate({pool,opportunities,candidates,apiKey=process.env.ANTHRO
     tool_choice:{type:'tool',name:tool.name,disable_parallel_tool_use:true},system,
     messages:[{role:'user',content:JSON.stringify({options:candidatesForWriter,previous,initial,validationStatus})}]})
   });
-  if(!res.ok)return {status:'EDITORIAL_API_HTTP_'+res.status};
+  if(!res.ok){if(production)await budget.releaseRejectedPaid(pool,cfg.id,res.status);return {status:'EDITORIAL_API_HTTP_'+res.status};}
   const data=await res.json(),usage=usageOf(data);
   await pool.query('UPDATE pasarela_dynamic_attempts_v2 SET provider_usage=$2::jsonb WHERE id=$1',[attemptId,JSON.stringify(usage)]);
   if(production&&!await budget.finishPaid(pool,cfg.id,'claude-sonnet-4-6',usage))return {status:'PRODUCTION_USAGE_UNKNOWN_OR_OVER_RESERVE'};

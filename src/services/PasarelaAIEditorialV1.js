@@ -91,7 +91,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  stage='IMAGE_REQUEST';
  if(production&&!await budget.beginPaid(pool,day)){await set('AI_EDITORIAL_BUDGET_BLOCKED');return null;}
  const res=await requestEditorialImage(draft,{apiKey:env.OPENAI_API_KEY,fetcher});
- if(!res.ok){let code='';try{const e=await res.json();if(typeof e.error?.code==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(e.error.code))code='_'+e.error.code;}catch{}await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status+code);return null;}
+ if(!res.ok){let code='';try{const e=await res.json();if(typeof e.error?.code==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(e.error.code))code='_'+e.error.code;}catch{}if(production)await budget.releaseRejectedPaid(pool,day,res.status);await set('AI_EDITORIAL_IMAGE_HTTP_'+res.status+code);return null;}
  stage='IMAGE_RESPONSE';
  const data=await res.json(),b64=data.data?.[0]?.b64_json;
  if(typeof b64!=='string'||b64.length>24000000)throw Error('INVALID_IMAGE');
@@ -110,7 +110,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  const reviewBytes=bytes.length<=4000000?bytes:canvas.toBuffer('image/jpeg',90);
  if(production&&!await budget.beginPaid(pool,day)){await set('AI_EDITORIAL_BUDGET_BLOCKED');return null;}
  const review=await requestDigitalReview({draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'});
- if(!review.ok){await set('AI_EDITORIAL_REVIEW_HTTP_'+review.status);return null;}
+ if(!review.ok){if(production)await budget.releaseRejectedPaid(pool,day,review.status);await set('AI_EDITORIAL_REVIEW_HTTP_'+review.status);return null;}
  stage='VISION_RESPONSE';
  const result=await review.json();let diagnostic=assess(result,draft),finalDraft=draft;
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET review_diagnostic=$2::jsonb,review_usage=$3::jsonb WHERE day=$1',[day,JSON.stringify({...diagnostic,artStyle:artDirection(draft).id}),JSON.stringify(usageOf(result))]);
@@ -119,7 +119,7 @@ async function renderAIEditorial(draft,{pool,env=process.env,fetcher=fetch,now=n
  // A single optional review of a materially narrower angle; no regeneration and no second attempt for bad pixels.
  const candidate=env.PASARELA_EDITORIAL_RECOVERY_ENABLED==='yes'?recoveryDraft(draft,diagnostic,new Date()):null;
  if(candidate){stage='RECOVERY_REVIEW';if(production&&!await budget.beginPaid(pool,day)){await set('AI_EDITORIAL_RECOVERY_BUDGET_BLOCKED');return null;}const recovered=await requestDigitalReview({draft:candidate,originalDraft:draft,apiKey:env.ANTHROPIC_API_KEY,fetcher,imageBytes:reviewBytes,allowSuggestion:false});
- if(!recovered.ok){await set('AI_EDITORIAL_RECOVERY_HTTP_'+recovered.status);return null;}
+ if(!recovered.ok){if(production)await budget.releaseRejectedPaid(pool,day,recovered.status);await set('AI_EDITORIAL_RECOVERY_HTTP_'+recovered.status);return null;}
  const recoveredResult=await recovered.json();diagnostic=assess(recoveredResult,candidate);finalDraft=candidate;
  await pool.query('UPDATE pasarela_ai_editorial_attempts_v1 SET recovery_diagnostic=$2::jsonb,recovery_usage=$3::jsonb WHERE day=$1',[day,JSON.stringify({review:diagnostic,draft:candidate}),JSON.stringify(usageOf(recoveredResult))]);
  if(production&&!await budget.finishPaid(pool,day,'claude-sonnet-4-6',usageOf(recoveredResult))){await set('AI_EDITORIAL_USAGE_UNKNOWN_OR_OVER_RESERVE');return null;}

@@ -94,3 +94,19 @@ test('private V3 samples have their own daily allowance and share the monthly bu
  },release:()=>{}};
  assert.ok(await reservePackage({query:async()=>({}),connect:async()=>client},c));
 });
+
+test('a provider refusal (HTTP 400/429) releases the paid call so the month is not blocked', async () => {
+ const {releaseRejectedPaid}=require('../src/services/PasarelaProductionBudgetV1');
+ const calls=[];const pool={query:async(sql,args)=>{calls.push({sql,args});return {rowCount:1,rows:[{id:args[0]}]};}};
+ assert.equal(await releaseRejectedPaid(pool,'PROD:2026-12-20:12',400),true);
+ assert.match(calls[0].sql,/cost_unknown=false/);
+ assert.match(calls[0].sql,/cost_unknown=true/);
+ assert.equal(await releaseRejectedPaid(pool,'PROD:2026-12-20:12',429),true);
+});
+
+test('a server error or timeout keeps the cost unknown', async () => {
+ const {releaseRejectedPaid}=require('../src/services/PasarelaProductionBudgetV1');
+ let n=0;const pool={query:async()=>{n++;return {rowCount:1,rows:[]};}};
+ for(const s of [500,502,503,529,undefined])assert.equal(await releaseRejectedPaid(pool,'X',s),false);
+ assert.equal(n,0);
+});

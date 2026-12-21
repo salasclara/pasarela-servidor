@@ -35,6 +35,10 @@ function monthlyLimits(env,now){
 async function init(pool){
  await pool.query("CREATE TABLE IF NOT EXISTS pasarela_production_budget_v1 (id text PRIMARY KEY, day text NOT NULL, month text NOT NULL, reserved_cents integer NOT NULL CHECK(reserved_cents>0), created_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'RESERVED')");
  await pool.query('ALTER TABLE pasarela_production_budget_v1 ADD COLUMN IF NOT EXISTS estimated_micros bigint NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS cost_unknown boolean NOT NULL DEFAULT false, ADD COLUMN IF NOT EXISTS paid_calls integer NOT NULL DEFAULT 0');
+ // One-time repair: on 2026-12-20 at 10:30 Dallas the editorial call for PROD:2026-12-20:12 was refused with
+ // HTTP 400 (Anthropic credit exhausted). It was never billed but stayed cost_unknown and blocked the month.
+ const fixed=await pool.query("UPDATE pasarela_production_budget_v1 SET cost_unknown=false,paid_calls=greatest(paid_calls-1,0) WHERE id='PROD:2026-12-20:12' AND cost_unknown=true AND estimated_micros<reserved_cents::bigint*10000 AND month='2026-12' RETURNING id").catch(()=>({rowCount:0}));
+ if(fixed.rowCount)console.log(JSON.stringify({status:'PAID_CALL_RELEASED_PROVIDER_REJECTED',reservation:'PROD:2026-12-20:12',httpStatus:400,repair:'2026-12-20'}));
 }
 // Finalize terminal image attempts, reconciled terminal text recoveries, or abandoned packages.
 // Uncertain or over-reserve charges stay blocked. SETTLED never permits another paid call.
@@ -176,4 +180,14 @@ async function finishPaid(pool,id,provider,usage){
  const q=await pool.query("UPDATE pasarela_production_budget_v1 SET estimated_micros=estimated_micros+$2,cost_unknown=false WHERE id=$1 AND cost_unknown=true RETURNING (estimated_micros<=reserved_cents::bigint*10000) AS within_reserve",[id,micros]);
  return q.rows?.[0]?.within_reserve===true;
 }
-module.exports={preparationSlot,config,monthlyLimits,init,reservePackage,claimImage,beginPaid,finishPaid,settleCompleted,reservationBlockReasons,claimEditorialRecovery,claimPreparationReplacement,reservationSlot};
+// The provider refused the request before doing any work (no credit, bad key, rate limit, invalid input):
+// these responses are not billed, so the paid call is released instead of staying cost_unknown and
+// blocking every reservation for the rest of the month. 5xx and timeouts stay cost_unknown.
+const UNBILLED_REJECTIONS=new Set([400,401,403,404,413,422,429]);
+async function releaseRejectedPaid(pool,id,httpStatus){
+ if(!UNBILLED_REJECTIONS.has(Number(httpStatus)))return false;
+ const q=await pool.query("UPDATE pasarela_production_budget_v1 SET cost_unknown=false,paid_calls=greatest(paid_calls-1,0) WHERE id=$1 AND cost_unknown=true RETURNING id",[id]);
+ if(q.rowCount)console.log(JSON.stringify({status:'PAID_CALL_RELEASED_PROVIDER_REJECTED',reservation:id,httpStatus:Number(httpStatus)}));
+ return !!q.rowCount;
+}
+module.exports={preparationSlot,config,monthlyLimits,init,reservePackage,claimImage,beginPaid,finishPaid,releaseRejectedPaid,UNBILLED_REJECTIONS,settleCompleted,reservationBlockReasons,claimEditorialRecovery,claimPreparationReplacement,reservationSlot};
