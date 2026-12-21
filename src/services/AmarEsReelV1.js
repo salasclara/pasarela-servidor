@@ -88,7 +88,7 @@ async function tickReel({ pool, page, ahora = new Date() }) {
       if (!vr.ok) throw new Error('Descarga MP4 HTTP ' + vr.status);
       const mp4 = Buffer.from(await vr.arrayBuffer());
       const descripcion = String(job.publication || '').replace(/\n---[\s\S]*$/, '').trim().slice(0, 2000);
-      const id = await publicarReelFacebook({ page, mp4, descripcion });
+      const { id } = await publicarReelFacebook({ page, mp4, descripcion });
       await pool.query(`UPDATE amar_es_reels SET estado='publicado', fb_video_id=$2, updated_at=NOW() WHERE fecha_central=$1`, [fecha, id]);
       console.log('[AmarEs-Reel] ✅ Reel publicado:', id);
       await require('./AmarEsInstagramV1').publicarReelDeFacebook({ videoId: id, pageToken: page.token, caption: descripcion });

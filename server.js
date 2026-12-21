@@ -5290,6 +5290,7 @@ INSTRUCCIONES:
     if (!process.env.LATINA768_TEST_KEY || u.searchParams.get('key') !== process.env.LATINA768_TEST_KEY) { res.writeHead(404); res.end(); return; }
     try {
       const L = require('./src/services/Latina768V1');
+      if (u.searchParams.get('modo') === 'reels') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(await require('./src/services/Latina768ReelV1').historial(pool), null, 2)); return; }
       if (u.searchParams.get('modo') === 'historial') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(await L.historial(pool), null, 2)); return; }
       const franja = L.FRANJAS.find(f => f.key === u.searchParams.get('franja')) || L.FRANJAS[0];
       const c = await L.prepararContenido({ fecha: require('./src/services/MaravillasV1').fechaCentral(), franja, pool });
@@ -5704,6 +5705,11 @@ setInterval(() => {
 // Latina 768 Services: 10 a. m. y 4 p. m. Central, bilingüe, Facebook + Instagram. Solo con LATINA768_ENABLED=yes.
 setInterval(() => {
   require('./src/services/Latina768V1').tick({ pool }).catch(e => console.error('[Latina768]', e.message));
+}, 60 * 1000);
+
+// Latina 768 Services: reel diario en español (encargo 6:30 pm, publicación 7 pm Central). Solo con LATINA768_REEL_ENABLED=yes.
+setInterval(() => {
+  require('./src/services/Latina768ReelV1').tickReel({ pool }).catch(e => console.error('[Latina768-Reel]', e.message));
 }, 60 * 1000);
 
 // Amar es: republicación al azar de fotos antiguas a las 12 p. m. y 3 p. m. Central. Solo con AMAR_ES_REPOST_ENABLED=yes.

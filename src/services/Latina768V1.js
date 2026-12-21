@@ -317,5 +317,5 @@ async function historial(pool, limite = 30) {
 }
 
 function _reset() { _igId = null; _ocupado = false; }
-module.exports = { afirmacionSinFuente, FRANJAS, PILARES, BRAND, habilitado, franjaActual, pilarDelDia, generarTexto, componerImagen, prepararContenido,
+module.exports = { cuentaInstagram, afirmacionSinFuente, FRANJAS, PILARES, BRAND, habilitado, franjaActual, pilarDelDia, generarTexto, componerImagen, prepararContenido,
   publicarFacebook, publicarInstagram, tick, historial, _reset };
