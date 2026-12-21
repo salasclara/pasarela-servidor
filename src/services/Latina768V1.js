@@ -101,7 +101,15 @@ const MAX_INTENTOS_TEXTO = 3;
 async function generarTexto(opciones) {
   const rechazos = [];
   for (let i = 0; i < MAX_INTENTOS_TEXTO; i++) {
-    const d = await pedirTexto({ ...opciones, rechazos });
+    let d;
+    try { d = await pedirTexto({ ...opciones, rechazos }); }
+    catch (e) {
+      // JSON mal formado o incompleto: se vuelve a pedir. Otros errores (saldo, red) se lanzan.
+      if (!(e instanceof SyntaxError) && e.message !== 'JSON incompleto de Claude') throw e;
+      console.warn('[Latina768] JSON de Claude no válido, reintento:', e.message);
+      if (i === MAX_INTENTOS_TEXTO - 1) throw e;
+      continue;
+    }
     const mal = afirmacionSinFuente([d.titulo_es, d.titulo_en, d.caption].join('\n'));
     if (!mal) return d;
     rechazos.push(mal);

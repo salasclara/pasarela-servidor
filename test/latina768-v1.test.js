@@ -104,6 +104,23 @@ test('reescribe el texto rechazado y avisa a Claude del motivo', async () => {
   assert.match(pedidos[1], /se rechazaron por contener: "40%"/);
 });
 
+test('si Claude devuelve un JSON roto, lo vuelve a pedir', async () => {
+  let n = 0;
+  const fetchImpl = async () => ({ json: async () => ({ content: [{ text: ++n === 1
+    ? '{"titulo_es": "Hola", "caption": "dice "hola" sin escapar"}'
+    : JSON.stringify({ titulo_es: 'Hola', titulo_en: 'Hello', caption: 'Bien', escena: 'x' }) }] }) });
+  const d = await L.generarTexto({ pilar: L.PILARES[0], idioma: 'es', env: ENV, fetchImpl });
+  assert.equal(d.caption, 'Bien');
+  assert.equal(n, 2);
+});
+
+test('sin saldo en Claude no reintenta', async () => {
+  let n = 0;
+  const fetchImpl = async () => { n++; return { json: async () => ({ error: { message: 'credit balance is too low' } }) }; };
+  await assert.rejects(L.generarTexto({ pilar: L.PILARES[0], idioma: 'es', env: ENV, fetchImpl }), /sin JSON/);
+  assert.equal(n, 1);
+});
+
 test('tras 3 textos con cifras no se publica nada y la franja queda como fallida', async () => {
   L._reset(); const pool = fakePool(), pedidos = [];
   await L.tick({ pool, ahora: T('10:05'), env: ENV, fetchImpl: claudeCon(['Según estudios, vendes más'], pedidos), sleep: async () => {} });
