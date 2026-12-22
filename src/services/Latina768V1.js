@@ -253,7 +253,12 @@ async function publicarInstagram({ photoId, caption, env = process.env, fetchImp
     for (let i = 0; i < 10; i++) {
       const s = await (await fetchImpl(G + creation + '?fields=status_code&access_token=' + encodeURIComponent(token))).json();
       if (s.status_code === 'FINISHED') {
-        const id = await igPost(igId + '/media_publish', { creation_id: creation }, token, fetchImpl);
+        // "Media ID is not available" es transitorio y significa que no se publicó: reintentar es seguro.
+        let id;
+        for (let k = 0; ; k++) {
+          try { id = await igPost(igId + '/media_publish', { creation_id: creation }, token, fetchImpl); break; }
+          catch (e) { if (k >= 3 || !/Media ID is not available/i.test(e.message)) throw e; await sleep(5000); }
+        }
         console.log('[Latina768-Instagram] ✅ publicado:', id);
         return { ok: true, id };
       }

@@ -5417,6 +5417,10 @@ INSTRUCCIONES:
     if (handled) return;
   }
 
+  // Latina 768: MP4 de un solo uso para que Instagram copie el reel.
+  if (req.url.startsWith('/latina768/reel/')) {
+    if (require('./src/services/Latina768ReelV1').handlePublicVideo(req, res)) return;
+  }
   // Fancy Reels: public unguessable MP4 for Instagram to fetch (approved reels only).
   if (req.url.startsWith('/fancy/reel/')) {
     try { if (await require('./src/services/FancyReelsV1').handlePublicReel(req, res, { pool })) return; }

@@ -9,6 +9,7 @@ const { horaMinCentral, publicarReelFacebook } = require('./MaravillasReelV1');
 const { publishInstagramReel } = require('./FancyReelsV1');
 const { afirmacionSinFuente, cuentaInstagram } = require('./Latina768V1');
 const { adaptarCaption } = require('./AmarEsInstagramV1');
+const crypto = require('crypto');
 
 const G = 'https://graph.facebook.com/v19.0/';
 const HORA_ENCARGO = 18 * 60 + 30;
@@ -50,12 +51,35 @@ async function asegurarTabla(pool) {
     tema TEXT, fb_video_id TEXT, ig_media_id TEXT, error TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
 }
 
+// MP4 servido por nosotros con un enlace de un solo uso mientras Instagram lo descarga
+// (Instagram falla con la URL interna de Facebook; Fancy ya lo hace así).
+const _videos = new Map();
+function registrarVideo(mp4) {
+  const t = crypto.randomBytes(24).toString('hex');
+  _videos.set(t, mp4);
+  setTimeout(() => _videos.delete(t), 30 * 60 * 1000).unref?.();
+  return t;
+}
+function urlPublica(token, env = process.env) {
+  const base = env.LATINA768_PUBLIC_BASE || (env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + env.RAILWAY_PUBLIC_DOMAIN : 'https://pasarela-servidor-production.up.railway.app');
+  return base.replace(/\/$/, '') + '/latina768/reel/' + token + '.mp4';
+}
+function handlePublicVideo(req, res) {
+  const m = /^\/latina768\/reel\/([a-f0-9]{48})\.mp4(?:\?.*)?$/.exec(req.url || '');
+  if (!m) return false;
+  const mp4 = _videos.get(m[1]);
+  if (!mp4) { res.writeHead(404); res.end(); return true; }
+  res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': mp4.length, 'Cache-Control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : mp4);
+  return true;
+}
+
 // Copia en Instagram del reel ya publicado en Facebook. Nunca lanza ni se reintenta.
-async function copiarInstagram({ videoId, caption, env = process.env, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
+async function copiarInstagram({ videoId, videoUrl, caption, env = process.env, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
   try {
     const token = env.LATINA768_PAGE_TOKEN;
     const igId = await cuentaInstagram({ env, fetchImpl });
-    let source = null;
+    let source = videoUrl || null;
     for (let i = 0; i < 20 && !source; i++) {
       const d = await (await fetchImpl(G + videoId + '?fields=source&access_token=' + encodeURIComponent(token))).json();
       source = d.source || null;
@@ -125,7 +149,10 @@ async function tickReel({ pool, ahora = new Date(), env = process.env, fetchImpl
       const { id } = await publicarFb({ page: { id: env.LATINA768_PAGE_ID, token: env.LATINA768_PAGE_TOKEN }, mp4, descripcion });
       await pool.query(`UPDATE latina768_reels SET estado='publicado', fb_video_id=$2, updated_at=NOW() WHERE fecha_central=$1`, [fecha, id]);
       console.log('[Latina768-Reel] ✅ Reel publicado:', id);
-      const ig = await copiarInstagram({ videoId: id, caption: descripcion, env, fetchImpl, sleep });
+      const vt = registrarVideo(mp4);
+      let ig;
+      try { ig = await copiarInstagram({ videoId: id, videoUrl: urlPublica(vt, env), caption: descripcion, env, fetchImpl, sleep }); }
+      finally { _videos.delete(vt); }
       await pool.query(`UPDATE latina768_reels SET ig_media_id=$2, error=$3, updated_at=NOW() WHERE fecha_central=$1`,
         [fecha, ig.ok ? ig.id : null, ig.ok ? null : 'IG: ' + ig.reason]);
     } catch (e) { await fallar(e.message); }
@@ -140,4 +167,4 @@ async function historial(pool, limite = 30) {
 }
 
 function _reset() { _ocupado = false; }
-module.exports = { tickReel, construirTema, habilitado, copiarInstagram, historial, PILARES, _reset };
+module.exports = { handlePublicVideo, registrarVideo, tickReel, construirTema, habilitado, copiarInstagram, historial, PILARES, _reset };
